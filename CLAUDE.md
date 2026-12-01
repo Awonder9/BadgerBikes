@@ -73,6 +73,10 @@ oxlint (not ESLint). Before using a library API you are not certain about, check
   loaded by `nativePlugins()` (`src/native/index.ts`) and only inside the apps (`isNativeApp()`), so the web app
   never downloads them; call them through the wrappers in `src/native/`. A new plugin needs `npm run build:native`
   (its `cap sync` registers it in both native projects).
+- UI: buttons, chips and tiles come from `src/ui/primitives/Button.tsx` (pick a `variant`; never set colors through
+  `className`), selects and switches from `Field.tsx`, colors from the role tokens in `src/index.css` (`bg-card`,
+  `text-muted`, `text-accent` …), not palette shades. Teal is the one green; other greens are for bike paths.
+  Every message exists in `src/i18n/en.ts`, `zhHans.ts` and `zhHant.ts`.
 - `tsconfig` has `noUncheckedIndexedAccess`: array/record indexing returns `T | undefined`; handle it.
 - Import paths omit file extensions (`import { x } from '../lib/geo'`), except in the root config files.
 - Coordinates are `[lon, lat]` (`LngLat`) everywhere in app code, matching GeoJSON/maplibre. Distances

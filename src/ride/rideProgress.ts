@@ -71,7 +71,7 @@ export function endDockState(st: Station | undefined, partySize: number): EndDoc
   return docks <= RIDE.endDockLowDocks + (partySize - 1) ? 'low' : 'ok'
 }
 
-/** "Nearest open dock": the closest dock where the party can return bikes right now (any distance), or null. */
+/** "Nearest dock": the closest dock where the party can return bikes right now (any distance), or null. */
 export function nearestOpenDock(stations: readonly Station[], from: LngLat, partySize: number): { station: Station; meters: number } | null {
   const best = kNearest(from, stations.filter((s) => canReturn(s, partySize)), (s) => s.coord, 1)[0]
   return best ? { station: best.item, meters: best.distance } : null

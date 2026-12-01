@@ -35,7 +35,7 @@ describe('the BCycle button on Android', () => {
   })
 })
 
-describe('“Ride to here” on a dock’s card', () => {
+describe('“Ride here” on a dock’s card', () => {
   it('plans a ride there; mid-ride it gives bike directions from here instead, keeping the ride and its timer', () => {
     const restore = setFetchImpl(() => Promise.reject(new Error('no network in tests')))
     try {
@@ -51,13 +51,13 @@ describe('“Ride to here” on a dock’s card', () => {
           </QueryClientProvider>,
         )
       card()
-      expect(screen.getByRole('button', { name: 'Ride to here' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Ride here' })).toBeTruthy()
       cleanup()
 
-      // "Nearest open dock" on the ride card (the end dock filled up) opens this card mid-ride.
+      // "Nearest dock" on the ride screen (the end dock filled up) opens this card mid-ride.
       useRideStore.setState({ openedParts: [0], rideStartedAtMs: now - 5 * 60_000 })
       card()
-      expect(screen.queryByRole('button', { name: 'Ride to here' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Ride here' })).toBeNull()
       const link = screen.getByRole('link', { name: 'Bike directions to Alpha Dock in Google Maps' })
       expect(link.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=43\.07487\d*%2C-89\.39955\d*&travelmode=bicycling$/)
       expect(useRideStore.getState()).toMatchObject({ openedParts: [0], rideStartedAtMs: now - 5 * 60_000 })

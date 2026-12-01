@@ -22,7 +22,7 @@ export const APP = {
   repoUrl: 'https://github.com/Awonder9/BadgerBikes',
   /** Identifies the app to upstream services (FOSSGIS/Photon usage policies require it). */
   // Forks: change repoUrl (and so this) to your own repository.
-  userAgent: 'badger-bikes/1.0 (+https://github.com/Awonder9/BadgerBikes)',
+  userAgent: 'badger-bikes/2.0 (+https://github.com/Awonder9/BadgerBikes)',
   language: 'en-US',
   /** City used when the rider's approximate location is not near any BCycle system. */
   defaultSystemId: 'bcycle_madison',
@@ -136,15 +136,31 @@ export const CACHE_TTL_MS = {
 } as const
 
 export const MAP = {
+  /** Quiet styles: the docks and routes drawn on top are what the map is for (tuned further in src/map/baseMap.ts). */
   styles: {
-    light: 'https://tiles.openfreemap.org/styles/liberty',
+    light: 'https://tiles.openfreemap.org/styles/positron',
     dark: 'https://tiles.openfreemap.org/styles/dark',
   },
   /** OpenFreeMap serves Noto Sans; MapLibre's default font 404s there. */
   labelFont: ['Noto Sans Bold'],
   labelFontFallback: ['Noto Sans Regular'],
-  /** Initial zoom when a system loads without a fit. */
-  defaultZoom: 13,
+  /**
+   * A city opens on its center (its station medoid) this close, so the counts show; a city whose docks all fit closer
+   * than this is framed whole, up to `maxOpenZoom`.
+   */
+  openZoom: 13.3,
+  maxOpenZoom: 15,
+  /** On the rider: Locate, and at launch when location is already allowed and they are within this distance of the docks. */
+  riderZoom: 15,
+  openOnRiderMeters: 3_000,
+  /** Docks show their counts from this zoom on; further out they are dots. */
+  countZoom: 12.2,
+  /** Bike paths are drawn from this zoom on. */
+  bikePathsMinZoom: 11.5,
+  /** Room left around a framed route (px), so its ends and their markers stay on screen. */
+  framePaddingPx: 36,
+  /** The map shifts over this long when the sheet changes size (the sheet's own animation). */
+  paddingMs: 320,
   /** Station dots are small for a finger: a tap this close (px) to one still hits it (the nearest wins). */
   tapSlopPx: 12,
   /** Touch held this long without moving more than longPressMovePx = "choose this point". */
@@ -160,6 +176,19 @@ export const MAP = {
   revealMarginPx: 24,
   revealZoom: 15,
   revealDurationMs: 600,
+} as const
+
+/** A city's service looking closed, and what riders are told (src/lib/season.ts). */
+export const SEASON = {
+  /** Cities known to close for winter, usually from sometime in December until sometime in March (months from 1). */
+  closesForWinter: ['bcycle_madison'],
+  winterFromMonth: 12,
+  winterToMonth: 3,
+  /**
+   * Not one bike in a city of at least this many docks is a service that took its bikes in, whatever the docks'
+   * flags say. (In a city of a few docks, every bike may simply be out.)
+   */
+  minDocksForNoBikes: 10,
 } as const
 
 /** Station availability classification (src/lib/stationState.ts). */
@@ -292,7 +321,37 @@ export const UI = {
   /** Desktop layout only when wide AND tall, or with a fine pointer that can hover. */
   desktopMinWidthPx: 768,
   desktopMinHeightPx: 600,
+  /** The side panel also takes over on a phone held sideways: up to this tall, the sheet would leave no room for content. */
+  landscapeMaxHeightPx: 500,
+  landscapeMinWidthPx: 560,
+  /** Width of the side panel (a phone held sideways gives it less: see AppShell). */
+  sidePanelPx: 400,
+  /** The phone's bottom sheet: sizes as shares of the screen, and how a drag is read. */
+  sheet: {
+    peek: 0.375,
+    half: 0.58,
+    /** "Full" stops below the map's top buttons. */
+    topGapPx: 72,
+    handlePx: 24,
+    /** A panel whose size follows its content (a dock's card, the ride) grows to at most this share of the screen. */
+    maxFit: 0.72,
+    /** The ride screen, shrunk: just its timer. */
+    ridePeekPx: 176,
+    /** Faster than this (px per ms) is a flick: it goes one size further whatever the distance. */
+    flickPxPerMs: 0.3,
+    /** Speed is measured over the drag's last moments. */
+    flickWindowMs: 100,
+    /** A finger has to move this far before it drags the sheet (or scrolls). */
+    dragSlopPx: 6,
+    minPx: 110,
+    /** A dock's card dragged below this share of its size is closed. */
+    closeBelow: 0.6,
+  },
   minTouchTargetPx: 56,
+  /** "End ride" asks for a second tap within this long. */
+  endRideConfirmMs: 5_000,
+  /** Docks listed on the home panel. */
+  nearbyDocks: 5,
   trendSnapshots: 20,
   /** A notice over the map (e.g. "Location is off for this site") hides itself after this long. */
   noticeMs: 6000,
@@ -336,6 +395,11 @@ export const RIDE = {
   pickupLowBikesPenaltyS: 90,
   /** With "Prefer e-bikes", a pickup dock without enough e-bikes for the party ranks lower by this much. */
   pickupNoEbikePenaltyS: 300,
+  /**
+   * Location already allowed and a dock this near: a new plan starts from the rider's position, so only the destination
+   * is asked for (they can change the start). Farther from the docks, it isn't assumed.
+   */
+  autoStartMeters: 2_000,
   /** A start this close to its pickup dock needs no walking link. */
   walkLinkMinMeters: 60,
   /**

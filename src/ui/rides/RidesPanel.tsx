@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { HISTORY, STRAVA } from '../../config'
 import { useMeta } from '../../data/hooks'
 import { useHistoryStore } from '../../history/historyStore'
-import { buildReview, nextPeriod, periodContaining, previousPeriod, type Period, type PeriodKind } from '../../history/review'
+import { buildReview, nextPeriod, periodContaining, previousPeriod, ridesIn, type Period, type PeriodKind } from '../../history/review'
 import { rideSecondsOf, type RideRecord } from '../../history/rides'
 import { defaultElapsedS, disconnectStrava, sendToStrava, stravaConnectUrl, useStravaStore } from '../../history/strava'
 import { useI18n } from '../../i18n/useT'
@@ -14,11 +14,14 @@ import { formatDistance, formatDuration } from '../../lib/format'
 import { toAppError } from '../../lib/errors'
 import { dayKey } from '../../lib/usage'
 import { useAppStore } from '../../store/appStore'
-import { IconButton } from '../primitives/Button'
+import { Button, Segmented, TextButton } from '../primitives/Button'
+import { Switch } from '../primitives/Field'
 import { Icon } from '../primitives/Icon'
 import { Spinner } from '../primitives/Spinner'
 import { shareOrigin } from '../platform'
+import { PanelHeader } from '../browse/PanelHeader'
 import { ReviewStory } from './ReviewStory'
+import { RouteThumb } from './RouteArt'
 import { periodLabel, deviceTimeZone } from './labels'
 
 export function RidesPanel() {
@@ -28,17 +31,14 @@ export function RidesPanel() {
   const [story, setStory] = useState<Period | null>(null)
   const finished = rides.filter((r) => r.endedAtMs !== null)
   return (
-    <section aria-label={t.rides.title} className="space-y-4 p-4">
-      <header className="flex items-center gap-1">
-        <IconButton icon="back" label={t.back} variant="ghost" onClick={() => useAppStore.getState().setPanel('browse')} />
-        <h2 className="flex-1 text-xl font-semibold">{t.rides.title}</h2>
-      </header>
+    <section aria-label={t.rides.title} className="space-y-4 px-4 pb-6">
+      <PanelHeader title={t.rides.title} onBack={() => useAppStore.getState().setPanel('browse')} />
       <StravaNotice />
       <Reviews onPlay={setStory} />
       <StravaConnection />
       <div className="space-y-2">
-        <p className="text-sm font-medium text-slate-500">{t.rides.history}</p>
-        {finished.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-300">{t.rides.empty}</p> : <RideList rides={finished} units={units} />}
+        <h3 className="text-base font-semibold">{t.rides.history}</h3>
+        {finished.length === 0 ? <p className="text-sm text-muted">{t.rides.empty}</p> : <RideList rides={finished} units={units} />}
       </div>
       <HistorySettings count={finished.length} />
       {story && <ReviewStory period={story} onClose={() => setStory(null)} />}
@@ -52,13 +52,19 @@ function StravaNotice() {
   const { t } = useI18n()
   if (!notice) return null
   return (
-    <p role="status" className={`flex items-start gap-2 rounded-xl p-3 text-sm ${notice === 'connected' ? 'bg-emerald-50 dark:bg-emerald-950' : 'bg-amber-50 dark:bg-amber-950'}`}>
+    <p role="status" className={`flex items-start gap-2 rounded-2xl p-3.5 text-sm ${notice === 'connected' ? 'bg-tint' : 'bg-warn-bg text-warn'}`}>
       <span className="flex-1">{t.strava.connectResult[notice]}</span>
       <button type="button" aria-label={t.dismiss} className="min-h-6 shrink-0" onClick={() => useStravaStore.setState({ notice: null })}>
         <Icon name="close" size={16} />
       </button>
     </p>
   )
+}
+
+/** "16 h 41 min" and "16 小时 41 分钟" keep to one line (a Chinese character is about two letters wide). */
+function statSize(value: string): string {
+  const letters = [...value].reduce((n, c) => n + (c > '\u2e7f' ? 2 : 1), 0)
+  return letters > 12 ? 'text-base' : letters > 8 ? 'text-lg' : 'text-2xl'
 }
 
 /** Week / month / year, a period to step through, its totals, and "Play" for the story. */
@@ -69,56 +75,58 @@ function Reviews({ onPlay }: { onPlay: (p: Period) => void }) {
   const tz = deviceTimeZone()
   const [kind, setKind] = useState<PeriodKind>('month')
   const [today] = useState(() => dayKey(Date.now(), tz))
-  const [period, setPeriod] = useState<Period>(() => periodContaining('month', today))
+  // The latest period there is something to see in (on the 1st of a month, this one is still empty).
+  const latest = (k: PeriodKind) => {
+    const now = periodContaining(k, today)
+    const newest = rides.find((r) => r.endedAtMs !== null)
+    return newest && ridesIn(rides, now, tz).length === 0 ? periodContaining(k, dayKey(newest.startedAtMs, tz)) : now
+  }
+  const [period, setPeriod] = useState<Period>(() => latest('month'))
   const review = useMemo(() => buildReview(rides, period, tz), [rides, period, tz])
   const isCurrent = period.last >= today
   const pick = (k: PeriodKind) => {
     setKind(k)
-    setPeriod(periodContaining(k, today))
+    setPeriod(latest(k))
   }
   return (
-    <section aria-label={t.rides.reviews} className="space-y-3 rounded-2xl bg-gradient-to-br from-brand-700 to-emerald-700 p-4 text-white">
-      <div role="radiogroup" aria-label={t.rides.reviews} className="grid grid-cols-3 gap-1 rounded-xl bg-white/15 p-1">
-        {(['week', 'month', 'year'] as const).map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)} className={`min-h-10 rounded-lg text-sm font-semibold ${kind === k ? 'bg-white text-brand-800' : 'text-white'}`}>
-            {t.rides.periodKind[k]}
-          </button>
-        ))}
-      </div>
+    <section aria-label={t.rides.reviews} className="space-y-3 rounded-3xl bg-gradient-to-br from-brand-700 to-brand-900 p-4 text-white">
+      <Segmented onBrand label={t.rides.reviews} value={kind} options={(['week', 'month', 'year'] as const).map((k) => ({ value: k, label: t.rides.periodKind[k] }))} onChange={pick} />
       <div className="flex items-center gap-2">
-        <button type="button" aria-label={t.rides.previous} onClick={() => setPeriod(previousPeriod(period))} className="flex min-h-11 min-w-11 items-center justify-center rounded-full">
+        <button type="button" aria-label={t.rides.previous} onClick={() => setPeriod(previousPeriod(period))} className="flex min-h-11 min-w-11 items-center justify-center rounded-full active:bg-white/15">
           <Icon name="back" size={22} />
         </button>
         <p className="flex-1 text-center font-semibold">{periodLabel(period, lang, t)}</p>
-        <button type="button" aria-label={t.rides.next} disabled={isCurrent} onClick={() => setPeriod(nextPeriod(period))} className="flex min-h-11 min-w-11 items-center justify-center rounded-full disabled:opacity-30">
+        <button type="button" aria-label={t.rides.next} disabled={isCurrent} onClick={() => setPeriod(nextPeriod(period))} className="flex min-h-11 min-w-11 items-center justify-center rounded-full active:bg-white/15 disabled:opacity-30">
           <Icon name="chevronRight" size={22} />
         </button>
       </div>
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        <div>
-          <dt className="text-xs text-white/80">{t.rides.ridesLabel}</dt>
-          <dd className="text-2xl font-bold">{review.rides}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-white/80">{t.rides.distanceLabel}</dt>
-          <dd className="text-2xl font-bold">{formatDistance(review.meters, units, lang)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-white/80">{t.rides.timeLabel}</dt>
-          <dd className="text-2xl font-bold">{formatDuration(review.seconds, lang)}</dd>
-        </div>
+      <dl className="grid grid-cols-[1fr_1fr_1.35fr] gap-2 text-center">
+        {(
+          [
+            [t.rides.ridesLabel, String(review.rides)],
+            [t.rides.distanceLabel, review.rides ? formatDistance(review.meters, units, lang) : t.rides.none],
+            [t.rides.timeLabel, review.rides ? formatDuration(review.seconds, lang) : t.rides.none],
+          ] as const
+        ).map(([name, value]) => (
+          <div key={name}>
+            <dt className="text-sm text-white/85">{name}</dt>
+            <dd className={`whitespace-nowrap font-bold leading-8 tabular-nums ${statSize(value)}`}>{value}</dd>
+          </div>
+        ))}
       </dl>
-      <button
-        type="button"
+      <Button
+        block
+        size="lg"
+        variant="inverse"
+        icon={review.rides === 0 ? undefined : 'sparkle'}
         disabled={review.rides === 0}
         onClick={() => {
           useHistoryStore.getState().markSeen(period.key)
           onPlay(period)
         }}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white font-semibold text-brand-800 disabled:opacity-50"
       >
-        <Icon name="sparkle" size={20} /> {review.rides === 0 ? t.rides.noRidesInPeriod : t.rides.playReview(t.rides.periodKind[period.kind])}
-      </button>
+        {review.rides === 0 ? t.rides.noRidesInPeriod : t.rides.playReview(t.rides.periodKind[period.kind])}
+      </Button>
     </section>
   )
 }
@@ -129,15 +137,15 @@ function StravaConnection() {
   const { t } = useI18n()
   if (!clientId) return null
   return (
-    <section aria-label="Strava" className="flex items-center gap-3 rounded-xl p-3 ring-1 ring-slate-200 dark:ring-slate-800">
+    <section aria-label="Strava" className="flex items-center gap-3 rounded-2xl bg-card p-4">
       <span className="min-w-0 flex-1 text-sm">
         <span className="block font-semibold">Strava</span>
-        <span className="block text-slate-600 dark:text-slate-300">{auth ? t.strava.connectedAs(auth.athleteName) : t.strava.connectHelp}</span>
+        <span className="block text-muted">{auth ? t.strava.connectedAs(auth.athleteName) : t.strava.connectHelp}</span>
       </span>
       {auth ? (
-        <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-medium underline" onClick={() => void disconnectStrava()}>
+        <TextButton className="shrink-0" onClick={() => void disconnectStrava()}>
           {t.strava.disconnect}
-        </button>
+        </TextButton>
       ) : (
         // Strava's brand guidelines: "Connect with Strava", in Strava orange, linking to its authorize page.
         <a
@@ -163,37 +171,37 @@ function HistorySettings({ count }: { count: number }) {
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   return (
-    <section aria-label={t.rides.recordRides} className="space-y-2 rounded-xl p-3 ring-1 ring-slate-200 dark:ring-slate-800">
+    <section aria-label={t.rides.recordRides} className="space-y-2 rounded-2xl bg-card p-4">
       <label className="flex min-h-11 items-center gap-3">
-        <span className="min-w-0 flex-1 text-sm font-medium">
+        <span className="min-w-0 flex-1 font-medium">
           {t.rides.recordRides}
-          <span className="block text-xs font-normal text-slate-500">{t.rides.deviceOnly(strava)}</span>
+          <span className="block text-sm font-normal text-muted">{t.rides.deviceOnly(strava)}</span>
         </span>
-        <input type="checkbox" className="h-6 w-6 shrink-0" checked={recording} onChange={(e) => useHistoryStore.getState().setRecording(e.target.checked)} />
+        <Switch checked={recording} onChange={(e) => useHistoryStore.getState().setRecording(e.target.checked)} />
       </label>
       {confirming ? (
         <div role="group" aria-label={t.rides.deleteAll} className="space-y-2">
           <p className="text-sm">{t.rides.deleteAllConfirm(count)}</p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="min-h-11 rounded-lg bg-red-700 px-3 text-sm font-semibold text-white"
+            <Button
+              size="sm"
+              variant="danger"
               onClick={() => {
                 useHistoryStore.getState().clear()
                 setConfirming(false)
               }}
             >
               {t.rides.deleteAll}
-            </button>
-            <button type="button" className="min-h-11 rounded-lg px-3 text-sm font-medium ring-1 ring-slate-300 dark:ring-slate-600" onClick={() => setConfirming(false)}>
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setConfirming(false)}>
               {t.cancel}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button type="button" disabled={count === 0} className="min-h-11 text-sm font-medium text-red-700 underline disabled:text-slate-400 disabled:no-underline dark:text-red-400 dark:disabled:text-slate-600" onClick={() => setConfirming(true)}>
+        <TextButton tone="danger" className="-ml-2" disabled={count === 0} onClick={() => setConfirming(true)}>
           {t.rides.deleteAll}
-        </button>
+        </TextButton>
       )}
     </section>
   )
@@ -208,7 +216,7 @@ function RideList({ rides, units }: { rides: RideRecord[]; units: 'imperial' | '
   const more = Math.min(HISTORY.listPageSize, rides.length - shown)
   return (
     <>
-      <ul className="divide-y divide-slate-200 rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-card">
         {rides.slice(0, shown).map((r) => (
           <li key={r.id}>
             <RideRow ride={r} when={day.format(r.startedAtMs)} units={units} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
@@ -216,9 +224,9 @@ function RideList({ rides, units }: { rides: RideRecord[]; units: 'imperial' | '
         ))}
       </ul>
       {more > 0 && (
-        <button type="button" className="min-h-11 w-full rounded-xl text-sm font-medium text-brand-700 ring-1 ring-slate-200 dark:text-brand-300 dark:ring-slate-800" onClick={() => setShown(shown + HISTORY.listPageSize)}>
+        <Button block size="sm" variant="secondary" onClick={() => setShown(shown + HISTORY.listPageSize)}>
           {t.rides.showMore(more)}
-        </button>
+        </Button>
       )}
     </>
   )
@@ -229,12 +237,13 @@ function RideRow({ ride, when, units, open, onToggle }: { ride: RideRecord; when
   const secs = rideSecondsOf(ride)
   return (
     <>
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left">
-        <Icon name={ride.kind === 'loop' ? 'loop' : 'bike'} size={20} className="shrink-0 text-brand-700 dark:text-brand-300" />
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center gap-3 px-3 py-2 text-left transition-colors active:bg-field">
+        <RouteThumb line={ride.line} loop={ride.kind === 'loop'} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{ride.kind === 'loop' ? t.rides.loopFrom(ride.startName) : t.rides.fromTo(ride.startName, ride.endName)}</span>
-          <span className="block text-sm text-slate-500">
-            {when} · {formatDistance(ride.meters, units, lang)} · {ride.endEstimated ? '~' : ''}
+          <span className="block truncate text-sm text-muted">{when}</span>
+          <span className="block text-sm tabular-nums">
+            {formatDistance(ride.meters, units, lang)} · {ride.endEstimated ? '~' : ''}
             {formatDuration(secs, lang)}
           </span>
         </span>
@@ -243,7 +252,7 @@ function RideRow({ ride, when, units, open, onToggle }: { ride: RideRecord; when
             Strava ✓
           </span>
         )}
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={18} className="shrink-0 text-slate-400" />
+        <Icon name="chevronDown" size={18} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && <RideDetails ride={ride} units={units} />}
     </>
@@ -260,35 +269,35 @@ function RideDetails({ ride, units }: { ride: RideRecord; units: 'imperial' | 'm
     useHistoryStore.getState().update(ride.id, { endedAtMs: ride.startedAtMs + m * 60_000, endEstimated: false })
   }
   return (
-    <div className="space-y-3 bg-slate-50 px-3 pb-3 pt-1 text-sm dark:bg-slate-900">
+    <div className="animate-panel-in space-y-3 px-4 pb-4 pt-1 text-sm">
       {ride.destName && ride.kind === 'ride' && <p>{t.rides.goingTo(ride.destName)}</p>}
       {ride.highlights.length > 0 && <p>{t.rides.passed(ride.highlights.join(' · '))}</p>}
       {ride.climbM !== null && <p>{t.rides.climb(formatDistance(ride.climbM, units, lang))}</p>}
       <label className="flex flex-wrap items-center gap-2">
         <span>{ride.endEstimated ? t.rides.estimatedTime : t.rides.rideTime}</span>
-        <input type="number" inputMode="numeric" min={1} max={720} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="min-h-11 w-20 rounded-lg bg-white px-2 ring-1 ring-slate-300 dark:bg-slate-950 dark:ring-slate-600" />
+        <input type="number" inputMode="numeric" min={1} max={720} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="min-h-11 w-20 rounded-xl bg-field px-3 text-base" />
         <span>{t.rides.minutesWord}</span>
         {Math.round(rideSecondsOf(ride) / 60) !== minutes && (
-          <button type="button" className="min-h-11 rounded-lg px-2 font-semibold text-brand-700 ring-1 ring-slate-300 dark:text-brand-300" onClick={fix}>
+          <Button size="sm" variant="tonal" onClick={fix}>
             {t.rides.saveTime}
-          </button>
+          </Button>
         )}
       </label>
       <SendToStrava ride={ride} />
       {confirmDelete ? (
         <div role="group" aria-label={t.rides.deleteRide} className="flex flex-wrap items-center gap-2">
           <span className="w-full">{t.rides.deleteRideConfirm}</span>
-          <button type="button" className="min-h-11 rounded-lg bg-red-700 px-3 font-semibold text-white" onClick={() => useHistoryStore.getState().remove(ride.id)}>
+          <Button size="sm" variant="danger" onClick={() => useHistoryStore.getState().remove(ride.id)}>
             {t.rides.confirmDelete}
-          </button>
-          <button type="button" className="min-h-11 rounded-lg px-3 font-medium ring-1 ring-slate-300 dark:ring-slate-600" onClick={() => setConfirmDelete(false)}>
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(false)}>
             {t.cancel}
-          </button>
+          </Button>
         </div>
       ) : (
-        <button type="button" className="min-h-11 font-medium text-red-700 underline dark:text-red-400" onClick={() => setConfirmDelete(true)}>
+        <TextButton tone="danger" className="-ml-2" onClick={() => setConfirmDelete(true)}>
           {t.rides.deleteRide}
-        </button>
+        </TextButton>
       )}
     </div>
   )
@@ -312,10 +321,10 @@ function SendToStrava({ ride }: { ride: RideRecord }) {
       </a>
     )
   }
-  if (!auth) return <p className="text-slate-600 dark:text-slate-300">{t.strava.connectFirst}</p>
-  if (!ride.line) return <p className="text-slate-600 dark:text-slate-300">{t.strava.noLine}</p>
+  if (!auth) return <p className="text-muted">{t.strava.connectFirst}</p>
+  if (!ride.line) return <p className="text-muted">{t.strava.noLine}</p>
   // An estimated end still ahead (the app reopened mid-ride, after the plan was gone): its track would end in the future.
-  if (ride.endedAtMs !== null && ride.endedAtMs > openedAtMs) return <p className="text-slate-600 dark:text-slate-300">{t.strava.notOverYet}</p>
+  if (ride.endedAtMs !== null && ride.endedAtMs > openedAtMs) return <p className="text-muted">{t.strava.notOverYet}</p>
   const send = async () => {
     setState({ kind: 'sending' })
     try {
@@ -327,27 +336,27 @@ function SendToStrava({ ride }: { ride: RideRecord }) {
     }
   }
   return (
-    <div className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-950 dark:ring-slate-800">
+    <div className="space-y-2 rounded-2xl bg-field p-4">
       <label className="block space-y-1">
         <span className="font-medium">{t.strava.activityName}</span>
-        <input value={name} maxLength={STRAVA.maxNameLength} onChange={(e) => setName(e.target.value)} className="min-h-11 w-full rounded-lg bg-slate-50 px-2 ring-1 ring-slate-300 dark:bg-slate-900 dark:ring-slate-600" />
+        <input value={name} maxLength={STRAVA.maxNameLength} onChange={(e) => setName(e.target.value)} className="min-h-11 w-full rounded-xl bg-raised px-3 text-base" />
       </label>
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" className="h-5 w-5" checked={commute} onChange={(e) => setCommute(e.target.checked)} />
         {t.strava.commute}
       </label>
-      <p className="text-xs text-slate-500">{t.strava.plannedNote}</p>
-      {ride.endEstimated && <p className="text-xs text-amber-800 dark:text-amber-300">{t.strava.estimatedWarning}</p>}
+      <p className="text-sm text-muted">{t.strava.plannedNote}</p>
+      {ride.endEstimated && <p className="text-sm text-warn">{t.strava.estimatedWarning}</p>}
       <button
         type="button"
         disabled={state.kind === 'sending'}
         onClick={() => void send()}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg font-bold text-white disabled:opacity-60"
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl font-bold text-white disabled:opacity-60"
         style={{ background: STRAVA.brandColor }}
       >
         {state.kind === 'sending' ? <Spinner /> : <Icon name="share" size={18} />} {state.kind === 'sending' ? t.strava.sending : t.strava.send}
       </button>
-      {state.kind === 'error' && <p role="alert" className="text-red-700 dark:text-red-400">{state.message}</p>}
+      {state.kind === 'error' && <p role="alert" className="text-danger">{state.message}</p>}
     </div>
   )
 }

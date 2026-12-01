@@ -11,6 +11,7 @@ dropoff candidates are the 4 nearest the destination (Madison BCycle).
 | File | Request |
 |---|---|
 | `gbfs/madison_*.json` | `https://gbfs.bcycle.com/bcycle_madison/{feed}.json` (GBFS 1.1, booleans as 0/1) |
+| `gbfs/madison_station_status_winter.json` | the same `station_status.json` while closed for winter, 2026-02-13 (Internet Archive copy `20260213080543`): every dock in service but neither renting nor returning, a few bikes left behind. The 2025-02-11 copy says the same |
 | `gbfs/madison_v2_station_status.json` | `https://gbfs.bcycle.com/2/bcycle_madison/station_status.json` (GBFS 2.1, booleans as true/false) |
 | `valhalla/route_pedestrian.json` | `/route` pedestrian, origin → pickup candidate 0, `units: kilometers` |
 | `valhalla/route_bicycle.json` | `/route` bicycle (Hybrid), pickup 0 → dropoff 0, `units: kilometers` |

@@ -7,7 +7,7 @@ import { useMeta } from '../../data/hooks'
 import { useI18n } from '../../i18n/useT'
 import { requestExactAlarms, requestNotificationAccess, useExactAlarmAccess, useNotificationAccess } from '../notifications'
 import { isNativeApp, isStandalone, platform } from '../platform'
-import { IconButton } from '../primitives/Button'
+import { Button, IconButton, TextButton } from '../primitives/Button'
 import { Icon } from '../primitives/Icon'
 import { useAppStore } from '../../store/appStore'
 import { alertsGuide } from './alertsGuide'
@@ -24,14 +24,14 @@ export function AlertsHelp() {
   const serverPush = meta ? meta.pushPublicKey !== null : null
   const nativeApp = isNativeApp()
   const guide = alertsGuide({ platform: os, nativeApp, exactAlarms, standalone, access, pushSupported: pushSupported(), serverPush, background })
-  const note = (text: string) => <p className="text-xs opacity-80">{text}</p>
+  const note = (text: string) => <p className="text-sm text-muted">{text}</p>
 
   switch (guide) {
     case 'on':
       return note(t.alertsBackground)
     case 'starting':
       return (
-        <p role="status" className="text-xs opacity-80">
+        <p role="status" className="text-sm text-muted">
           {t.alertsStarting}
         </p>
       )
@@ -81,14 +81,9 @@ export function AlertsHelp() {
 
 function ActionButton({ onClick, children }: { onClick: () => void; children: string }) {
   return (
-    <button
-      type="button"
-      className="flex min-h-11 items-center gap-1.5 rounded-lg bg-white/70 px-3 text-left text-sm font-semibold ring-1 ring-slate-300 dark:bg-slate-950/60 dark:ring-slate-600"
-      onClick={onClick}
-    >
-      <Icon name="bell" size={16} className="shrink-0" />
+    <Button size="sm" variant="secondary" icon="bell" className="text-left" onClick={onClick}>
       {children}
-    </button>
+    </Button>
   )
 }
 
@@ -111,7 +106,7 @@ function IosInstallSteps({ open }: { open: boolean }) {
   const hidden = useAppStore((s) => s.settings.alertsHintHidden)
   const [justHidden, setJustHidden] = useState(false)
   const { t } = useI18n()
-  if (hidden) return justHidden ? <p role="status" className="text-xs opacity-80">{t.alertsHintMoved}</p> : null
+  if (hidden) return justHidden ? <p role="status" className="text-sm text-muted">{t.alertsHintMoved}</p> : null
   const hide = () => {
     setJustHidden(true)
     useAppStore.getState().updateSettings({ alertsHintHidden: true })
@@ -130,12 +125,12 @@ export function AlertsSettings() {
   const { t } = useI18n()
   if (!hidden || !iosTab || !meta?.pushPublicKey) return null
   return (
-    <section aria-label={t.alertsDuringRide} className="space-y-2 px-4 py-3">
-      <p>{t.alertsDuringRide}</p>
+    <section aria-label={t.alertsDuringRide} className="space-y-2">
+      <h3 className="px-1 text-sm font-semibold text-muted">{t.alertsDuringRide}</h3>
       <Steps title={t.alertsIosTitle} steps={t.alertsIosSteps(APP.name)} note={t.alertsIosNote} open={false} />
-      <button type="button" className="min-h-11 text-sm font-medium text-brand-700 underline dark:text-brand-300" onClick={() => useAppStore.getState().updateSettings({ alertsHintHidden: false })}>
+      <TextButton className="-ml-2" onClick={() => useAppStore.getState().updateSettings({ alertsHintHidden: false })}>
         {t.showAlertsHintAgain}
-      </button>
+      </TextButton>
     </section>
   )
 }
@@ -143,7 +138,7 @@ export function AlertsSettings() {
 /** What the rider needs to do, step by step (folds away with a tap); `onDismiss` adds ✕ beside it. */
 function Steps({ title, steps, note, open = true, onDismiss, dismissLabel }: { title: string; steps: readonly string[]; note?: string; open?: boolean; onDismiss?: () => void; dismissLabel?: string }) {
   const details = (
-    <details open={open} className="group min-w-0 flex-1 rounded-lg bg-white/70 px-3 text-sm text-slate-900 ring-1 ring-slate-200 open:pb-2 dark:bg-slate-950/60 dark:text-slate-100 dark:ring-slate-700">
+    <details open={open} className="group min-w-0 flex-1 rounded-2xl bg-field px-3.5 text-sm open:pb-3">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
         <Icon name="bell" size={16} className="shrink-0" />
         <span className="min-w-0 flex-1">{title}</span>
@@ -154,14 +149,14 @@ function Steps({ title, steps, note, open = true, onDismiss, dismissLabel }: { t
           <li key={s}>{s}</li>
         ))}
       </ol>
-      {note && <p className="mt-2 text-xs opacity-80">{note}</p>}
+      {note && <p className="mt-2 text-sm text-muted">{note}</p>}
     </details>
   )
   if (!onDismiss) return details
   return (
     <div className="flex items-start gap-1">
       {details}
-      <IconButton icon="close" label={dismissLabel ?? ''} variant="ghost" onClick={onDismiss} />
+      <IconButton icon="close" label={dismissLabel ?? ''} onClick={onDismiss} />
     </div>
   )
 }

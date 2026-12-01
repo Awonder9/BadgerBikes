@@ -4,9 +4,10 @@ import { useI18n } from '../../i18n/useT'
 import { shareLink } from '../../native/share'
 import { isNativeApp } from '../platform'
 import { countUse } from '../usage'
-import { Icon } from './Icon'
+import { ActionTile, TextButton } from './Button'
 
-export function ShareButton({ title, url, className }: { title: string; url: () => string; className: string }) {
+/** `tile`: one of a row of small actions (a dock's card); otherwise a quiet text button (the planner's header). */
+export function ShareButton({ title, url, tile = false, className = '' }: { title: string; url: () => string; tile?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false)
   const { t } = useI18n()
   const share = async () => {
@@ -27,9 +28,14 @@ export function ShareButton({ title, url, className }: { title: string; url: () 
       window.prompt(t.copyLink, link)
     }
   }
-  return (
-    <button type="button" className={className} onClick={() => void share()} aria-live="polite">
-      <Icon name="share" size={18} className="shrink-0" /> {copied ? t.copied : t.share}
-    </button>
+  const label = copied ? t.copied : t.share
+  return tile ? (
+    <ActionTile icon="share" className={className} onClick={() => void share()} aria-live="polite">
+      {label}
+    </ActionTile>
+  ) : (
+    <TextButton icon="share" className={className} onClick={() => void share()} aria-live="polite">
+      {label}
+    </TextButton>
   )
 }

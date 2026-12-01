@@ -39,7 +39,7 @@ const PLATFORM_NAMES: Record<string, string> = { ios: 'iPhone / iPad', android: 
 const HOW_NAMES: Record<string, string> = { browser: 'Browser', installed: 'Home Screen web app', 'app:ios': 'iPhone / iPad app', 'app:android': 'Android app' }
 const FEATURE_NAMES: Record<string, string> = {
   nearest_bike: 'Nearest bike',
-  nearest_dock: 'Nearest open dock',
+  nearest_dock: 'Nearest dock',
   directions: 'Walking directions to a dock',
   share: 'Share (a dock or a ride)',
   gpx: 'Exact route for Komoot / OsmAnd (GPX)',

@@ -27,6 +27,13 @@ export function shareText(title: string, text: string): Promise<boolean> {
   return shareSheet({ title, text })
 }
 
+/** A picture (a ride review's card), as base64. */
+export async function shareImageFile(fileName: string, base64: string, title: string): Promise<boolean> {
+  const { Directory, Filesystem } = await nativePlugins()
+  const { uri } = await Filesystem.writeFile({ path: fileName, data: base64, directory: Directory.Cache })
+  return shareSheet({ title, files: [uri] })
+}
+
 /** A text file such as the GPX route. */
 export async function shareTextFile(fileName: string, text: string, title: string): Promise<boolean> {
   const { Directory, Encoding, Filesystem } = await nativePlugins()

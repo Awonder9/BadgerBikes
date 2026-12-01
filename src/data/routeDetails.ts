@@ -32,9 +32,13 @@ export function detailsPolyline(coords: readonly LngLat[]): string {
   }
 }
 
-export function useRouteDetails(systemId: string | null, route: RouteLeg | null) {
+/**
+ * `cachedOnly`: no request for this route, only what an earlier one brought (the public routing server is asked about
+ * the chosen route alone).
+ */
+export function useRouteDetails(systemId: string | null, route: RouteLeg | null, cachedOnly = false) {
   const polyline = useMemo(() => (route ? detailsPolyline(route.geometry) : null), [route])
-  const enabled = !!systemId && !!polyline
+  const enabled = !!systemId && !!polyline && !cachedOnly
   const q = useQuery({
     queryKey: ['routeDetails', systemId, polyline],
     queryFn: ({ signal }) => api.routeDetails(systemId!, polyline!, signal),

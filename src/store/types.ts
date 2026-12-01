@@ -23,8 +23,6 @@ export interface Settings {
   language: LanguageSetting
   /** Fleets with both kinds: the map counts e-bikes and pickups favor docks that have them (e-bike speeds). */
   preferEbikes: boolean
-  /** Rider confirmed "I have the BCycle app and a pass" (removes the first-ride overhead). */
-  setupConfirmed: boolean
   /** The first-visit "add to home screen" pop-up was shown and dismissed. */
   installTipSeen: boolean
   /**

@@ -1,5 +1,5 @@
 // Place/station search: local station names first (instant), then Photon places; saved & recent when empty.
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStationsSnapshot } from '../../data/hooks'
 import { searchStations } from '../../data/stationSearch'
@@ -9,6 +9,7 @@ import { useAppStore } from '../../store/appStore'
 import { useI18n } from '../../i18n/useT'
 import { useLocationStore } from '../../location/locationStore'
 import type { Place } from '../../types'
+import type { SheetSnap } from '../../store/types'
 import { Icon, type IconName } from '../primitives/Icon'
 import { Spinner } from '../primitives/Spinner'
 
@@ -61,8 +62,27 @@ export function SearchBox({ label, placeholder, initialValue = '', autoFocus, on
     return out
   }, [q, saved, recent, systemId, snapshot, places, t])
 
+  // On a phone the sheet grows while searching, so the results aren't under its edge (or the keyboard), and goes back
+  // after. A place chosen may open another panel, which then has its own size.
+  const sheetBefore = useRef<SheetSnap | null>(null)
+  const grow = () => {
+    const { sheet, setSheet } = useAppStore.getState()
+    if (sheet === 'full') return
+    sheetBefore.current = sheet
+    setSheet('full')
+  }
+  const shrink = () => {
+    const before = sheetBefore.current
+    sheetBefore.current = null
+    if (before && useAppStore.getState().sheet === 'full') useAppStore.getState().setSheet(before)
+  }
+  useEffect(() => () => void (sheetBefore.current = null), [])
+
+  const input = useRef<HTMLInputElement>(null)
   const choose = (o: Option | undefined) => {
     if (!o) return
+    shrink()
+    input.current?.blur()
     setOpen(false)
     setTyped(false)
     setQ(o.place.name)
@@ -72,24 +92,33 @@ export function SearchBox({ label, placeholder, initialValue = '', autoFocus, on
 
   return (
     <div className="relative">
-      <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 ring-brand-600 focus-within:ring-2 dark:bg-slate-800">
-        <Icon name="search" size={20} className="text-slate-500" />
+      <label className="flex items-center gap-2 rounded-xl bg-field px-3 ring-brand-600 focus-within:ring-2">
+        <Icon name="search" size={20} className="shrink-0 text-muted" />
         <span className="sr-only">{label}</span>
         <input
+          ref={input}
           role="combobox"
           aria-expanded={open && options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
-          className="min-h-11 w-full bg-transparent text-base outline-none placeholder:text-slate-500"
+          className="min-h-11 w-full bg-transparent text-base outline-none"
           placeholder={placeholder ?? t.searchStationsOrPlaces}
           value={q}
           // Longer text is never searched (normalizeQuery cuts it); a huge paste would only slow the station match.
           maxLength={GEOCODE.maxQueryLength}
           autoFocus={autoFocus}
           enterKeyHint="search"
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={() => {
+            grow()
+            setOpen(true)
+          }}
+          onBlur={() =>
+            setTimeout(() => {
+              setOpen(false)
+              shrink()
+            }, 150)
+          }
           onChange={(e) => {
             setQ(e.target.value)
             setTyped(true)
@@ -106,12 +135,12 @@ export function SearchBox({ label, placeholder, initialValue = '', autoFocus, on
             }
           }}
         />
-        {loading && <Spinner size={18} className="text-slate-400" label={t.searching} />}
+        {loading && <Spinner size={18} className="text-muted" label={t.searching} />}
         {q && (
           <button
             type="button"
             aria-label={t.clearSearch}
-            className="p-2 text-slate-500"
+            className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted"
             onClick={() => {
               setQ('')
               setActive(0)
@@ -122,26 +151,26 @@ export function SearchBox({ label, placeholder, initialValue = '', autoFocus, on
         )}
       </label>
       {open && systemId && typed && options.length === 0 && normalizeQuery(q).length >= GEOCODE.minChars && (
-        <p role="status" className="absolute z-30 mt-1 w-full rounded-xl bg-white px-3 py-3 text-sm text-slate-500 shadow-xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+        <p role="status" className="absolute z-30 mt-1 w-full rounded-2xl bg-raised px-4 py-3 text-sm text-muted shadow-xl ring-1 ring-line">
           {loading ? t.searchingDots : error ? t.searchUnavailable : t.noPlacesFound}
         </p>
       )}
       {open && options.length > 0 && (
-        <ul id={listId} role="listbox" className="absolute z-30 mt-1 max-h-80 w-full overflow-auto rounded-xl bg-white py-1 shadow-xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+        <ul id={listId} role="listbox" className="absolute z-30 mt-1 max-h-[60svh] w-full overflow-auto overscroll-contain rounded-2xl bg-raised py-1 shadow-xl ring-1 ring-line">
           {options.map((o, i) => (
             <li
               key={o.key}
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
-              className={`flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 ${i === active ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
+              className={`flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 ${i === active ? 'bg-field' : ''}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(o)}
             >
-              <Icon name={o.icon} size={20} className="shrink-0 text-slate-500" />
+              <Icon name={o.icon} size={20} className="shrink-0 text-muted" />
               <span className="min-w-0">
                 <span className="block truncate font-medium">{o.title}</span>
-                {o.detail && <span className="block truncate text-sm text-slate-500">{o.detail}</span>}
+                {o.detail && <span className="block truncate text-sm text-muted">{o.detail}</span>}
               </span>
             </li>
           ))}

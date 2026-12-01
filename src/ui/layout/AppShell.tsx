@@ -1,9 +1,13 @@
-// Layout: the single MapView + overlays. Mobile: bottom sheet (peek/half/full). Desktop: side panel.
-import { Component, lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+// Layout: the single MapView + overlays. Phone held upright: bottom sheet (peek/half/full). Wider screens, and a phone
+// held sideways: side panel.
+import { Component, lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useShallow } from 'zustand/react/shallow'
-import { APP, UI } from '../../config'
+import { APP, MAP, UI } from '../../config'
 import { latestSnapshot, useStationsSnapshot } from '../../data/hooks'
+import { getSystem } from '../../data/systems'
+import { bboxContains } from '../../lib/geo'
+import { locationAllowed } from '../../location/geoSource'
 import { fleetComposition } from '../../lib/stationState'
 import { MapApiContext } from '../../map/mapApiContext'
 import { mapSettled } from '../../map/mapSettled'
@@ -15,7 +19,11 @@ import { useLocationStore, waitForFix } from '../../location/locationStore'
 import type { Panel } from '../../store/types'
 import { startAppUpdateChecks } from './appUpdateChecks'
 import { InstallTip } from './InstallTip'
-import { AboutPanel, BrowsePanel, PinCard, SettingsPanel, StationList } from '../browse/panels'
+import { BrowsePanel } from '../browse/HomePanel'
+import { PinCard } from '../browse/PinCard'
+import { AboutPanel, SettingsPanel } from '../browse/SettingsPanel'
+import { StationList } from '../browse/StationList'
+import { BottomSheet } from './BottomSheet'
 import { StationCard } from '../browse/StationCard'
 import { Button, IconButton } from '../primitives/Button'
 import { Icon } from '../primitives/Icon'
@@ -23,9 +31,11 @@ import { Spinner } from '../primitives/Spinner'
 import { useBackgroundRideAlerts } from '../ride/backgroundAlerts'
 import { useNativeRideAlerts } from '../ride/nativeRideAlerts'
 import { rideMapTap } from '../ride/rideActions'
+import { useRideUi } from '../ride/rideUi'
 import { RideBanner } from '../ride/RideProgress'
 import { useRidePlan } from '../ride/useRidePlan'
 import { useArrivalCheck, useRideAlerts } from '../ride/useRideStatus'
+import { useMediaQuery } from '../useMediaQuery'
 import { useOnline } from '../useOnline'
 import { locationProblemText } from '../platform'
 import { useRideStore, rideActive } from '../../ride/rideStore'
@@ -33,17 +43,14 @@ import { tripResumedAtLaunch } from '../../ride/tripStore'
 import { LoadingScreen } from './LoadingScreen'
 import { RideRecorder } from '../ride/RideRecorder'
 
-function useIsDesktop(): boolean {
-  const query = `((min-width: ${UI.desktopMinWidthPx}px) and (min-height: ${UI.desktopMinHeightPx}px)), ((hover: hover) and (pointer: fine) and (min-width: ${UI.desktopMinWidthPx}px))`
-  const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const on = () => setDesktop(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [query])
-  return desktop
-}
+/** The side panel instead of the sheet: wide and tall screens, a mouse with room, or a phone held sideways. */
+const SIDE_LAYOUT = [
+  `((min-width: ${UI.desktopMinWidthPx}px) and (min-height: ${UI.desktopMinHeightPx}px))`,
+  `((hover: hover) and (pointer: fine) and (min-width: ${UI.desktopMinWidthPx}px))`,
+  `((orientation: landscape) and (max-height: ${UI.landscapeMaxHeightPx}px) and (min-width: ${UI.landscapeMinWidthPx}px))`,
+].join(', ')
+/** A phone held sideways leaves the map its half. */
+const SIDE_WIDTH = `min(${UI.sidePanelPx}px, 46vw)`
 
 /**
  * The ride planner is the largest panel and isn't needed for the first screen, so its code loads on its own:
@@ -113,7 +120,7 @@ function PanelLoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="space-y-3 p-4">
       <p className="font-medium">{t.somethingWrong}</p>
-      <p className="text-sm text-slate-500">{t.checkConnection}</p>
+      <p className="text-sm text-muted">{t.checkConnection}</p>
       <Button size="sm" onClick={onRetry}>
         {t.tryAgain}
       </Button>
@@ -124,7 +131,7 @@ function PanelLoadFailed({ onRetry }: { onRetry: () => void }) {
 function PanelLoading() {
   return (
     <div className="flex justify-center p-6">
-      <Spinner className="text-brand-600" />
+      <Spinner className="text-accent" />
     </div>
   )
 }
@@ -148,91 +155,6 @@ function PanelHost({ panel }: { panel: Panel }) {
     default:
       return <BrowsePanel />
   }
-}
-
-/** Sheet heights. svh ignores the on-screen keyboard; "full" stops below the map's top buttons. */
-const SNAP_CSS = { peek: '37svh', half: '58svh', full: 'calc(100svh - 4.5rem - env(safe-area-inset-top))' } as const
-type Snap = keyof typeof SNAP_CSS
-const snapPx = (snap: Snap, area: number) => (snap === 'peek' ? area * 0.37 : snap === 'half' ? area * 0.58 : area - 72)
-
-function BottomSheet({ children, onHeight }: { children: ReactNode; onHeight: (px: number) => void }) {
-  const sheet = useAppStore((s) => s.sheet)
-  const { t } = useI18n()
-  const ref = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ y: number; h: number } | null>(null)
-  // A drag already chose the snap: the click a mouse sends after it must not step the size again.
-  const dragged = useRef(false)
-  const [dragH, setDragH] = useState<number | null>(null)
-  // Height of the app area (h-dvh), not window.innerHeight: on phones the window shrinks while the keyboard
-  // is open, which used to collapse a "full" sheet to about half on the next re-render.
-  const areaHeight = () => ref.current?.parentElement?.clientHeight ?? window.innerHeight
-  // Snap heights use svh, which ignores the on-screen keyboard; the map's bottom padding follows the real height.
-  // Observe once, and report only real height changes: re-applying the same map padding would cancel any
-  // camera animation in progress (e.g. zooming to a new route).
-  const report = useEffectEvent((h: number) => onHeight(h))
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    let last = -1
-    const ro = new ResizeObserver(() => {
-      const h = el.offsetHeight
-      if (h === last) return
-      last = h
-      report(h)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const snapTo = (h: number) => {
-    const area = areaHeight()
-    const best = (['peek', 'half', 'full'] as const).reduce((a, b) => (Math.abs(snapPx(b, area) - h) < Math.abs(snapPx(a, area) - h) ? b : a))
-    useAppStore.getState().setSheet(best)
-  }
-  const endDrag = () => {
-    if (dragH !== null) snapTo(dragH)
-    drag.current = null
-    setDragH(null)
-  }
-  return (
-    <div ref={ref} className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-3xl bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.15)] dark:bg-slate-950" style={{ height: dragH ?? SNAP_CSS[sheet] }}>
-      <button
-        type="button"
-        aria-label={t.panelSize(sheet)}
-        className="flex h-8 w-full shrink-0 touch-none items-center justify-center"
-        onClick={() => {
-          if (dragged.current) {
-            dragged.current = false
-            return
-          }
-          useAppStore.getState().setSheet(sheet === 'peek' ? 'half' : sheet === 'half' ? 'full' : 'peek')
-        }}
-        onPointerDown={(e) => {
-          drag.current = { y: e.clientY, h: ref.current?.offsetHeight ?? 0 }
-          dragged.current = false
-          e.currentTarget.setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={(e) => {
-          if (!drag.current) return
-          const h = Math.min(areaHeight() * 0.95, Math.max(120, drag.current.h + (drag.current.y - e.clientY)))
-          if (Math.abs(drag.current.y - e.clientY) > 6) {
-            dragged.current = true
-            setDragH(h)
-          }
-        }}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-600" />
-      </button>
-      {/* Vertical scrolling only: the panel never moves sideways (overflow-x hidden + no horizontal bounce). */}
-      {/* No bottom padding on the scroller itself: a sticky footer (ride planner) must reach the screen's bottom
-          edge. The home-bar space is a spacer after the content instead (a sticky footer pads itself). */}
-      <div className="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overscroll-behavior-x:none]">
-        {children}
-        <div aria-hidden className="h-[env(safe-area-inset-bottom)]" />
-      </div>
-    </div>
-  )
 }
 
 /**
@@ -267,7 +189,7 @@ function UpdatePrompt() {
     setTimeout(() => window.location.reload(), 3_000)
   }
   return (
-    <div role="alertdialog" aria-live="assertive" aria-label={t.updateAvailable} className="absolute inset-x-3 top-20 z-[60] flex items-center gap-3 rounded-2xl bg-slate-900 p-3 text-white shadow-xl">
+    <div role="alertdialog" aria-live="assertive" aria-label={t.updateAvailable} className="absolute inset-x-3 top-20 z-[60] flex animate-panel-in items-center gap-3 rounded-2xl bg-slate-900 p-3 text-white shadow-xl">
       <span className="flex-1 text-sm font-medium">{t.newVersion(APP.name)}</span>
       <Button size="sm" disabled={refreshing} onClick={refresh}>
         {refreshing ? t.refreshing : t.refresh}
@@ -312,8 +234,11 @@ function AfterStartup() {
   return settled ? <UpdatePrompt /> : null
 }
 
-/** A message over the map with a dismiss button; `autoHideMs` hides it on its own (key it by the message). */
-function Toast({ message, onDismiss, autoHideMs }: { message: string; onDismiss: () => void; autoHideMs?: number }) {
+/**
+ * A message over the map with a dismiss button; `autoHideMs` hides it on its own (key it by the message). `warn`: something
+ * didn't work; otherwise good news (a bike freed up).
+ */
+function Toast({ message, tone, onDismiss, autoHideMs }: { message: string; tone: 'good' | 'warn'; onDismiss: () => void; autoHideMs?: number }) {
   const { t } = useI18n()
   const dismiss = useEffectEvent(onDismiss)
   useEffect(() => {
@@ -321,10 +246,12 @@ function Toast({ message, onDismiss, autoHideMs }: { message: string; onDismiss:
     const id = setTimeout(() => dismiss(), autoHideMs)
     return () => clearTimeout(id)
   }, [autoHideMs])
+  const look = tone === 'good' ? 'bg-brand-700 text-white' : 'bg-warn-bg text-warn ring-1 ring-warn/30'
   return (
-    <div role="alert" className="absolute inset-x-3 top-20 z-40 flex items-center gap-2 rounded-2xl bg-brand-700 p-3 text-white shadow-xl">
-      <span className="flex-1">{message}</span>
-      <IconButton icon="close" label={t.dismiss} variant="ghost" className="text-white" onClick={onDismiss} />
+    <div role="alert" className={`pointer-events-auto flex animate-panel-in items-center gap-2 rounded-2xl p-3 shadow-xl ${look}`}>
+      <Icon name={tone === 'good' ? 'bell' : 'warning'} size={20} className="shrink-0" />
+      <span className="flex-1 text-sm font-medium">{message}</span>
+      <IconButton icon="close" variant="bare" label={t.dismiss} className="-my-1" onClick={onDismiss} />
     </div>
   )
 }
@@ -345,7 +272,7 @@ function StationWatchToast() {
     useAppStore.getState().watchStation(null)
     queueMicrotask(() => setMessage(text))
   }, [ready, watched, st, n])
-  return message ? <Toast message={message} onDismiss={() => setMessage(null)} /> : null
+  return message ? <Toast tone="good" message={message} onDismiss={() => setMessage(null)} /> : null
 }
 
 /** Ride alerts (in the app and in the background) and the arrival check, in a leaf: the ride clock re-renders only this. */
@@ -358,20 +285,25 @@ function RideWatchers() {
   return null
 }
 
-/** Bikes / Docks; "E-bikes" when the rider prefers them in a city that has both kinds (the map counts e-bikes then). */
+/**
+ * Bikes / Docks; "E-bikes" when the rider prefers them in a city that has both kinds (the map counts e-bikes then). Not
+ * while a route is planned or ridden: each dock's place in the plan decides what it counts there.
+ */
 function MapModeToggle() {
-  const { systemId, mode, preferEbikes } = useAppStore(useShallow((s) => ({ systemId: s.systemId, mode: s.mapMode, preferEbikes: s.settings.preferEbikes })))
+  const { systemId, mode, preferEbikes, planner } = useAppStore(useShallow((s) => ({ systemId: s.systemId, mode: s.mapMode, preferEbikes: s.settings.preferEbikes, planner: s.panel === 'ride' })))
+  const routed = useRideStore((s) => s.route !== null)
   const { snapshot } = useStationsSnapshot(systemId)
   const { t } = useI18n()
+  if (planner && routed) return <span />
   const ebikes = preferEbikes && !!snapshot && fleetComposition(snapshot.stations) === 'mixed'
   return (
-    <div className="pointer-events-auto flex h-11 items-center rounded-full bg-white p-1 shadow-md dark:bg-slate-900" role="group" aria-label={t.mapShows}>
+    <div className="pointer-events-auto flex items-center rounded-full bg-raised p-0.5 shadow-md" role="group" aria-label={t.mapShows}>
       {(['bikes', 'docks'] as const).map((m) => (
         <button
           key={m}
           type="button"
           aria-pressed={mode === m}
-          className={`flex h-9 min-w-[4.5rem] items-center justify-center whitespace-nowrap rounded-full px-4 text-sm font-semibold ${mode === m ? 'bg-brand-700 text-white' : 'text-slate-700 dark:text-slate-200'}`}
+          className={`flex h-11 min-w-[4.75rem] items-center justify-center whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${mode === m ? 'bg-brand-700 text-white' : 'text-ink'}`}
           onClick={() => useAppStore.getState().setMapMode(m)}
         >
           {m === 'docks' ? t.docksMode : ebikes ? t.ebikesMode : t.bikesMode}
@@ -394,98 +326,162 @@ function OfflineBanner() {
   )
 }
 
+/** The panel's width as the map needs it: the part of the map it covers. */
+function SidePanel({ panel, onWidth, children }: { panel: Panel; onWidth: (px: number) => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const report = useEffectEvent((px: number) => onWidth(px))
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => report(el.offsetWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (ref.current && panel) ref.current.scrollTop = 0
+  }, [panel])
+  return (
+    <aside ref={ref} className="absolute inset-y-0 left-0 z-20 overflow-y-auto overflow-x-hidden bg-surface pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl" style={{ width: SIDE_WIDTH }}>
+      {children}
+    </aside>
+  )
+}
+
+/**
+ * At launch, when location is already allowed (never asks), opens the map on the rider — if they are by this city's
+ * docks, and unless they have already gone somewhere else.
+ */
+function useOpenOnRider(mapRef: RefObject<MapApi | null>, touched: RefObject<boolean>) {
+  const open = useEffectEvent((coord: [number, number]) => {
+    const { systemId, panel } = useAppStore.getState()
+    const sys = getSystem(systemId)
+    if (panel === 'browse' && !touched.current && sys && bboxContains(sys.bbox, coord, MAP.openOnRiderMeters)) mapRef.current?.flyTo(coord, { zoom: MAP.riderZoom })
+  })
+  useEffect(() => {
+    let left = false
+    void locationAllowed().then((allowed) => (allowed ? waitForFix() : null)).then((coord) => {
+      if (coord && !left) open(coord)
+    })
+    return () => {
+      left = true
+    }
+  }, [])
+}
+
 export function AppShell() {
   const mapRef = useRef<MapApi | null>(null)
-  const desktop = useIsDesktop()
+  const side = useMediaQuery(SIDE_LAYOUT)
   const panel = useAppStore((s) => s.panel)
   const [webglFailed, setWebglFailed] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const { t } = useI18n()
+  /** The rider has moved the map (or opened something on it): it is theirs now. */
+  const touched = useRef(false)
+  useOpenOnRider(mapRef, touched)
   /** Locate: the known position right away, then a fresh one; says why when location isn't available. */
   const locate = () => {
+    touched.current = true
     const known = useLocationStore.getState().fix
-    if (known) mapRef.current?.flyTo(known.coord, { zoom: 16 })
+    if (known) mapRef.current?.flyTo(known.coord, { zoom: MAP.riderZoom })
     void waitForFix().then((coord) => {
-      if (coord && coord !== known?.coord) mapRef.current?.flyTo(coord, { zoom: 16 })
+      if (coord && coord !== known?.coord) mapRef.current?.flyTo(coord, { zoom: MAP.riderZoom })
       else if (!coord) setNotice(locationProblemText(currentMessages(), useLocationStore.getState().geoError === 'geo_denied'))
     })
   }
   // Coming back mid-ride (e.g. after Google Maps, or the page was reloaded), or to a trip's next leg: show the
   // plan right away.
   useEffect(() => {
-    if (rideActive(useRideStore.getState()) || tripResumedAtLaunch()) {
-      useAppStore.getState().setPanel('ride')
-      useAppStore.getState().setSheet('half')
-    }
+    if (rideActive(useRideStore.getState()) || tripResumedAtLaunch()) useAppStore.getState().setPanel('ride')
   }, [])
 
   // Dev-only: expose the map API next to the stores for debugging and browser checks.
   useEffect(() => {
     if (import.meta.env.DEV) Object.assign((window as unknown as { __bcycle?: object }).__bcycle ?? {}, { map: mapRef })
   }, [])
-  const setSheetHeight = (px: number) => mapRef.current?.setPadding({ top: 80, bottom: px, left: 0, right: 0 })
-  useEffect(() => {
-    if (desktop) mapRef.current?.setPadding({ top: 20, bottom: 20, left: 400, right: 0 })
-  }, [desktop])
 
-  const content = webglFailed ? <StationList /> : <PanelHost panel={panel} />
+  /** What covers the map: the sheet or the side panel. The map's credit stays in sight above the sheet. */
+  const cover = (c: { bottom?: number; left?: number; full?: boolean }) => {
+    const root = document.documentElement.style
+    root.setProperty('--sheet', `${c.bottom ?? 0}px`)
+    root.setProperty('--map-credit', c.full ? 'none' : 'block')
+    mapRef.current?.setPadding({ top: c.bottom ? UI.sheet.topGapPx : 20, bottom: c.bottom ?? 20, left: c.left ?? 0, right: 0 })
+  }
+
+  // A dock's or pin's card, and the ride, are as tall as their content.
+  const rideMode = useRideStore(rideActive)
+  const fullPlan = useRideUi((s) => s.fullPlan)
+  const card = panel === 'station' || panel === 'pin'
+  const fit = card ? 'peek' : panel === 'ride' && rideMode && !fullPlan ? 'half' : null
+  const closeCard = () => {
+    useAppStore.getState().selectStation(null)
+    useAppStore.getState().dropPin(null)
+    useAppStore.getState().setPanel('browse')
+  }
+
+  const content = (
+    <div key={webglFailed ? 'list' : panel} className="animate-panel-in">
+      {webglFailed ? <StationList /> : <PanelHost panel={panel} />}
+    </div>
+  )
+  const beside = side ? { left: SIDE_WIDTH } : undefined
 
   return (
     <MapApiContext value={mapRef}>
-      <div className="relative h-dvh w-full overflow-clip">
-        <MapView
-          ref={mapRef}
-          onStationClick={(id) => {
-            // While planning a ride, a tapped dock fills the planner instead of leaving it.
-            const st = latestSnapshot(useAppStore.getState().systemId)?.byId.get(id)
-            if (useAppStore.getState().panel === 'ride' && st) rideMapTap(id, st.name, st.coord)
-            else useAppStore.getState().selectStation(id)
-          }}
-          onBackgroundClick={() => {
-            const p = useAppStore.getState().panel
-            if (p === 'station' || p === 'pin') {
-              useAppStore.getState().selectStation(null)
-              useAppStore.getState().dropPin(null)
-              useAppStore.getState().setPanel('browse')
-            }
-          }}
-          onMapPick={(c) => useAppStore.getState().dropPin(c)}
-          onError={(e) => {
-            // No WebGL2, or the map's code couldn't be downloaded: the station list stands in for the map.
-            if (e.code === 'webgl_unavailable' || e.code === 'network') setWebglFailed(true)
-          }}
-        />
+      <main className="relative h-dvh w-full overflow-clip">
+        <div className="contents" onPointerDownCapture={() => (touched.current = true)} onWheelCapture={() => (touched.current = true)}>
+          <MapView
+            ref={mapRef}
+            onStationClick={(id) => {
+              // While planning a ride, a tapped dock fills the planner instead of leaving it.
+              const st = latestSnapshot(useAppStore.getState().systemId)?.byId.get(id)
+              if (useAppStore.getState().panel === 'ride' && st) rideMapTap(id, st.name, st.coord)
+              else useAppStore.getState().selectStation(id)
+            }}
+            onBackgroundClick={() => {
+              if (useAppStore.getState().panel === 'station' || useAppStore.getState().panel === 'pin') closeCard()
+            }}
+            onMapPick={(c) => useAppStore.getState().dropPin(c)}
+            onError={(e) => {
+              // No WebGL2, or the map's code couldn't be downloaded: the station list stands in for the map.
+              if (e.code === 'webgl_unavailable' || e.code === 'network') setWebglFailed(true)
+            }}
+          />
+        </div>
 
         {/* Locate left · Bikes/Docks centered · Settings right (equal side columns keep the toggle centered). */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]" style={desktop ? { left: 400 } : undefined}>
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))]" style={beside}>
           <div className="flex justify-start">
-            <IconButton icon="locate" label={t.showMyLocation} className="pointer-events-auto shadow-md" onClick={locate} />
+            <IconButton floating icon="locate" label={t.showMyLocation} className="pointer-events-auto" onClick={locate} />
           </div>
           <MapModeToggle />
           <div className="flex justify-end">
-            <IconButton icon="settings" label={t.settings} className="pointer-events-auto shadow-md" onClick={() => useAppStore.getState().setPanel('settings')} />
+            <IconButton floating icon="settings" label={t.settings} className="pointer-events-auto" onClick={() => useAppStore.getState().setPanel('settings')} />
           </div>
         </div>
 
-        {desktop ? (
-          <aside className="absolute inset-y-0 left-0 z-20 w-[400px] overflow-y-auto overflow-x-hidden bg-white shadow-xl dark:bg-slate-950">{content}</aside>
+        {side ? (
+          <SidePanel panel={panel} onWidth={(left) => cover({ left })}>
+            {content}
+          </SidePanel>
         ) : (
-          <BottomSheet onHeight={setSheetHeight}>{content}</BottomSheet>
+          <BottomSheet panel={panel} fit={fit} onHeight={(bottom, full) => cover({ bottom, full })} onDismiss={card ? closeCard : undefined}>
+            {content}
+          </BottomSheet>
         )}
 
-        {/* Status banners stack under the map buttons (and beside the side panel on desktop). */}
-        <div className="pointer-events-none absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)] z-30 flex flex-col gap-2" style={desktop ? { left: 412 } : undefined}>
+        {/* Status banners and messages stack under the map buttons (and beside the side panel). */}
+        <div className="pointer-events-none absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-40 flex flex-col gap-2" style={side ? { left: `calc(${SIDE_WIDTH} + 12px)` } : undefined}>
           <OfflineBanner />
           <RideBanner />
+          <StationWatchToast />
+          {notice && <Toast key={notice} tone="warn" message={notice} onDismiss={() => setNotice(null)} autoHideMs={UI.noticeMs} />}
         </div>
         <RideWatchers />
         <RideRecorder />
         <AfterStartup />
         <InstallTip />
         <LoadingScreen />
-        <StationWatchToast />
-        {notice && <Toast key={notice} message={notice} onDismiss={() => setNotice(null)} autoHideMs={UI.noticeMs} />}
-      </div>
+      </main>
     </MapApiContext>
   )
 }

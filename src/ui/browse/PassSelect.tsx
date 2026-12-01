@@ -3,14 +3,15 @@
 import { useI18n } from '../../i18n/useT'
 import { useAppStore } from '../../store/appStore'
 import type { SystemDetails } from '../../types'
+import { Select } from '../primitives/Field'
 
 const UNCHOSEN = '__unchosen'
 
-export function PassSelect({ systemId, details, className, placeholder }: { systemId: string; details: SystemDetails; className: string; placeholder?: string }) {
+export function PassSelect({ systemId, details, className, placeholder }: { systemId: string; details: SystemDetails; className?: string; placeholder?: string }) {
   const pass = useAppStore((s) => s.settings.passBySystem[systemId])
   const { t } = useI18n()
   return (
-    <select
+    <Select
       className={className}
       value={pass ? (pass.planId ?? '') : placeholder ? UNCHOSEN : ''}
       onChange={(e) => {
@@ -30,6 +31,6 @@ export function PassSelect({ systemId, details, className, placeholder }: { syst
           {p.includedMinutes ? t.perRide(p.includedMinutes) : t.perMinute}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }

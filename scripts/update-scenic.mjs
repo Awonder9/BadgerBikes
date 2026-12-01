@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 export const OVERPASS_URL = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter'
 /** The app's User-Agent (APP.userAgent in src/config.ts); scripts/update-scenic.test.mjs keeps the two equal. */
-export const USER_AGENT = 'badger-bikes/1.0 (+https://github.com/Awonder9/BadgerBikes)'
+export const USER_AGENT = 'badger-bikes/2.0 (+https://github.com/Awonder9/BadgerBikes)'
 /** Mirrors SCENIC in src/config.ts (Node cannot import it); the test keeps them equal. */
 export const SCENIC = {
   bboxPadMeters: 4_000,

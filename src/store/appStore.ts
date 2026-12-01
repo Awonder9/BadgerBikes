@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { SYSTEM_IDS } from '../data/systems'
 import { safeStorage } from '../lib/storage'
 import type { LngLat, Place } from '../types'
-import type { AppActions, AppState, SavedPlace } from './types'
+import type { AppActions, AppState, Panel, SavedPlace, SheetSnap } from './types'
 import { DEFAULT_SETTINGS, MAX_SAVED_PLACES, validatePlaces, validateSavedPlaces, validateSettings, validateStringIds } from './validate'
 
 const MAX_RECENT = 8
@@ -19,6 +19,14 @@ function samePlace(a: Place, b: Place): boolean {
 export function findSavedPlace(saved: readonly SavedPlace[], systemId: string | null, icon: SavedPlace['icon'] | null, coord: LngLat): SavedPlace | undefined {
   return saved.find((p) => p.systemId === systemId && (icon === null || p.icon === icon) && Math.abs(p.place.coord[0] - coord[0]) < 1e-5 && Math.abs(p.place.coord[1] - coord[1]) < 1e-5)
 }
+
+/**
+ * The sheet size each panel opens at (phones): small for what goes with the map (a dock's card is as tall as its
+ * content), half for planning, tall for what is read.
+ */
+const OPENS_AT: Record<Panel, SheetSnap> = { browse: 'peek', station: 'peek', pin: 'peek', ride: 'half', list: 'full', rides: 'full', settings: 'full', about: 'full' }
+/** A panel opening over another; the one already open keeps the size the rider gave it. */
+const opening = (s: Pick<AppState, 'panel' | 'sheet'>, panel: Panel): Pick<AppState, 'panel' | 'sheet'> => ({ panel, sheet: panel === s.panel ? s.sheet : OPENS_AT[panel] })
 
 let idCounter = 0
 const newId = () => `${Date.now().toString(36)}${(idCounter++).toString(36)}`
@@ -68,14 +76,13 @@ export const useAppStore = create<AppState & AppActions>()(
         }
         // Switching cities: station-specific panels close; others (e.g. Settings) stay open.
         const cityPanel = prev.panel === 'station' || prev.panel === 'pin' || prev.panel === 'ride'
-        set({ systemId: id, selectedStationId: null, pin: null, watchedStation: null, ...(cityPanel ? { panel: 'browse' } : {}) })
+        set({ systemId: id, selectedStationId: null, pin: null, watchedStation: null, ...(cityPanel ? opening(prev, 'browse') : {}) })
         return true
       },
       setMapMode: (mapMode) => set({ mapMode }),
-      selectStation: (selectedStationId) => set(selectedStationId ? { selectedStationId, pin: null, panel: 'station' } : { selectedStationId: null }),
-      dropPin: (pin) => set(pin ? { pin, selectedStationId: null, panel: 'pin' } : { pin: null }),
-      // Back to the small browse panel from a full-height sheet: shrink it so the map isn't left covered.
-      setPanel: (panel) => set((s) => (panel === 'browse' && s.sheet === 'full' ? { panel, sheet: 'peek' } : { panel })),
+      selectStation: (selectedStationId) => set((s) => (selectedStationId ? { selectedStationId, pin: null, ...opening(s, 'station') } : { selectedStationId: null })),
+      dropPin: (pin) => set((s) => (pin ? { pin, selectedStationId: null, ...opening(s, 'pin') } : { pin: null })),
+      setPanel: (panel) => set((s) => opening(s, panel)),
       setSheet: (sheet) => set({ sheet }),
       updateSettings: (patch) => set((s) => ({ settings: validateSettings({ ...s.settings, ...patch }) })),
       setPassChoice: (systemId, choice) =>

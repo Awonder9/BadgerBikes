@@ -114,23 +114,35 @@ test('when BCycle is unreachable the launch screen says so, with retry and conti
   await expect(page.getByRole('dialog')).toHaveCount(0) // no install tip without live data
 })
 
-test('first visit offers home-screen install steps for iOS and Android, once', async ({ page, context }) => {
+test('home-screen install steps are offered once, after the app has been of use, for this phone', async ({ page, context, isMobile }) => {
   await mockApi(context)
   await page.goto('/')
   const dialog = page.getByRole('dialog')
-  await expect(page.getByRole('dialog', { name: /on your phone/ })).toBeVisible()
-  await dialog.getByRole('button', { name: 'iPhone (iOS)' }).click()
+  // Not the first thing a rider sees.
+  await expect(page.getByRole('button', { name: 'All stations' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'All stations' }).click()
+  await page.getByRole('button', { name: /Bravo Park/ }).click()
+  await page.getByRole('region', { name: 'Station Bravo Park' }).getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeVisible()
+  if (isMobile) {
+    // An Android phone: its own steps, without asking; the iPhone's are a tap away.
+    await expect(dialog.getByText('Open this page in Chrome.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Show the iPhone (iOS) steps' }).click()
+  } else {
+    await expect(page.getByRole('dialog', { name: /on your phone/ })).toBeVisible()
+    await dialog.getByRole('button', { name: 'iPhone (iOS)' }).click()
+  }
   await expect(page.getByRole('dialog', { name: 'Add to your iPhone home screen' })).toBeVisible()
   await expect(dialog.getByText('Open this page in Safari.')).toBeVisible()
-  await expect(dialog.getByText(/Open as Web App/)).toBeVisible()
-  await dialog.getByRole('button', { name: 'Back' }).click()
-  await dialog.getByRole('button', { name: 'Android' }).click()
-  await expect(dialog.getByText('Open this page in Chrome.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Got it' }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Search stations or places' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'All stations' }).click()
+  await page.getByRole('button', { name: /Bravo Park/ }).click()
+  await page.getByRole('region', { name: 'Station Bravo Park' }).getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('button', { name: 'All stations' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
 })
 
 test('picks the default city from the rider location; the city can be changed in Settings', async ({ page, context }) => {
@@ -208,16 +220,18 @@ test('a trip with several stops: each leg is planned as its own ride, and a fini
   await expect(stops.getByRole('listitem')).toHaveCount(2)
   await expect(page.getByText('Leg 1 of 2', { exact: true })).toBeVisible()
   // Adding a stop leaves leg 1's plan (and its docks) as it was.
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Charlie Square')
+  const trip = page.getByRole('region', { name: 'Your trip' })
+  await expect(trip).toContainText('Charlie Square')
   await expect(page.getByRole('link', { name: /Open in Google Maps|Part 1/ })).toBeVisible()
 
   // Leg 2 starts at the dock of stop 1.
   await stops.getByRole('button', { name: 'Plan leg 2, to Bravo Park' }).click()
   await expect(page.getByText('Leg 2 of 2', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Bravo Park')
-  await expect(page.getByText('Charlie Square').first()).toBeVisible()
+  await expect(trip).toContainText('Charlie Square')
+  await expect(trip).toContainText('Bravo Park')
   await stops.getByRole('button', { name: 'Plan leg 1, to Charlie Square' }).click()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Charlie Square')
+  await expect(trip).toContainText('Alpha & Main')
+  await expect(trip).toContainText('Charlie Square')
 
   // Opening leg 1's last link finishes it: the planner asks whether it's done and the bike docked, also after a
   // reload (the plan and its ride timer stay saved until then). Meanwhile the leg can't be switched away from.
@@ -226,6 +240,7 @@ test('a trip with several stops: each leg is planned as its own ride, and a fini
   await (await popup).close()
   const question = page.getByRole('region', { name: 'Finished leg 1 at Charlie Square?' })
   await expect(question).toBeVisible()
+  await page.getByRole('button', { name: 'Full plan' }).click()
   await expect(stops.getByRole('button', { name: 'Plan leg 2, to Bravo Park' })).toBeDisabled()
   await page.reload()
   await expect(question).toBeVisible()
@@ -239,7 +254,7 @@ test('a trip with several stops: each leg is planned as its own ride, and a fini
   await expect(page.getByRole('region', { name: 'Stops' })).toHaveCount(0)
   await expect(page.getByText(/Leg \d of \d/)).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Ride in progress' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Bravo Park')
+  await expect(trip).toContainText('Bravo Park')
   await expect(page.getByText('On your bike from the last leg')).toHaveCount(0)
 })
 
@@ -261,7 +276,7 @@ test('finishing a trip leg without docking keeps the same ride and its timer goi
   await expect(stops).not.toContainText('Charlie Square')
   await expect(stops.getByRole('listitem').first()).toContainText('Bravo Park')
   await expect(page.getByText('Leg 1 of 2', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Bravo Park')
+  await expect(page.getByRole('region', { name: 'Your trip' })).toContainText('Bravo Park')
   await expect(page.getByText('On your bike from the last leg: the ride timer keeps running.')).toBeVisible()
   const ride = page.getByRole('region', { name: 'Ride in progress' })
   await expect(ride).toContainText(/Riding \d+:\d\d/)
@@ -282,7 +297,7 @@ test('a shared trip link carries every stop and the leg shown, and Share sends t
   await expect(stops).toContainText('Charlie Square')
   await expect(stops).toContainText('Coffee Shop')
   await expect(page.getByText('Leg 2 of 3', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Bravo Park')
+  await expect(page.getByRole('region', { name: 'Your trip' })).toContainText('Bravo Park')
   await expect(page.getByRole('link', { name: /Open in Google Maps|Part 1/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Share' }).click()
@@ -297,7 +312,7 @@ test('a shared trip link carries every stop and the leg shown, and Share sends t
   // The copied link opens the same trip on the same leg.
   await page.goto(link.pathname + link.search)
   await expect(page.getByText('Leg 2 of 3', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Bravo Park')
+  await expect(page.getByRole('region', { name: 'Your trip' })).toContainText('Bravo Park')
   await expect(page.getByRole('region', { name: 'Stops' }).getByRole('listitem')).toHaveCount(3)
 })
 
@@ -327,7 +342,7 @@ test('start from my location: walk to the best dock, trip total, walk-instead, p
   await skipInstallTip(page)
   await page.goto('/')
   await page.getByRole('button', { name: 'Plan a ride' }).click()
-  await page.getByRole('button', { name: 'Start from my location' }).click()
+  // Location is already allowed and a dock is near: the plan starts there by itself.
   await expect(page.getByText('My location')).toBeVisible()
   await expect(page.getByText(/walk \(.*\) to pick up at/)).toBeVisible()
   await page.evaluate(([lon, lat]) => (window as unknown as { __bcycle: { ride: { getState: () => { setDestination: (p: unknown) => void } } } }).__bcycle.ride.getState().setDestination({ kind: 'search', name: 'Coffee Shop', coord: [lon + 0.004, lat] }), C)
@@ -390,7 +405,7 @@ test('a station card has walking directions and a share link that opens that car
   await page.goto('/?station=st_a')
   const card = page.getByRole('region', { name: 'Station Alpha & Main' })
   await expect(card).toBeVisible()
-  const directions = new URL((await card.getByRole('link', { name: 'Walking directions to Alpha & Main in Google Maps' }).getAttribute('href'))!)
+  const directions = new URL((await card.getByRole('link', { name: 'Walk to Alpha & Main in Google Maps' }).getAttribute('href'))!)
   expect(directions.searchParams.get('travelmode')).toBe('walking')
   expect(directions.searchParams.get('destination')).toBe(`${A[1].toFixed(6)},${A[0].toFixed(6)}`)
   await card.getByRole('button', { name: 'Share' }).click()
@@ -411,7 +426,7 @@ test('a dock opened from a link or from the station list is brought into view, a
   await expect(page.getByRole('region', { name: 'Station Alpha & Main' })).toBeVisible()
   await expect.poll(() => near(A)).toBe(true)
   await page.getByRole('region', { name: 'Station Alpha & Main' }).getByRole('button', { name: 'Close' }).click()
-  await page.getByRole('button', { name: 'Station list' }).click()
+  await page.getByRole('button', { name: 'All stations' }).click()
   await page.getByRole('button', { name: /Charlie Square/ }).click()
   await expect(page.getByRole('region', { name: 'Station Charlie Square' })).toBeVisible()
   await expect.poll(() => near(C)).toBe(true)
@@ -425,7 +440,7 @@ test('"Nearest dock" opens the closest dock with room, on the docks map', async 
   await page.goto('/')
   await page.getByRole('button', { name: 'Nearest dock' }).click()
   await expect(page.getByRole('region', { name: 'Station Bravo Park' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Docks' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Docks', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('"Nearest bike" opens the closest dock with bikes, on the bikes map', async ({ page, context }) => {
@@ -434,10 +449,10 @@ test('"Nearest bike" opens the closest dock with bikes, on the bikes map', async
   await context.setGeolocation({ latitude: B[1] + 0.0005, longitude: B[0] }) // next to Bravo Park
   await skipInstallTip(page)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Docks' }).click()
+  await page.getByRole('button', { name: 'Docks', exact: true }).click()
   await page.getByRole('button', { name: 'Nearest bike' }).click()
   await expect(page.getByRole('region', { name: 'Station Bravo Park' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Bikes' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Bikes', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('an offline banner shows while there is no connection', async ({ page, context }) => {
@@ -520,27 +535,46 @@ async function startRide(page: Page, context: BrowserContext) {
   return card
 }
 
-test('"Docked along the way" restarts only the ride timer (with undo); the plan and its opened links stay', async ({ page, context }) => {
+test('"I re-docked" restarts only the ride timer (with undo); the plan and its opened links stay', async ({ page, context }) => {
   await mockApi(context, { routes: 'ok' })
   await skipInstallTip(page)
   const card = await startRide(page, context)
   // Twelve minutes into the ride.
   await page.evaluate(() => (window as unknown as { __bcycle: { ride: { setState: (p: object) => void } } }).__bcycle.ride.setState({ rideStartedAtMs: Date.now() - 12 * 60_000 }))
   await expect(card).toContainText(/Riding 12:\d\d/)
-  await card.getByRole('button', { name: 'Docked along the way? Restart the timer' }).click()
+  await card.getByRole('button', { name: 'I re-docked: restart the timer' }).click()
   await expect(card).toContainText(/Riding 0:0\d/)
   await expect(card.getByRole('status')).toContainText('Timer restarted for your new ride.')
   await card.getByRole('button', { name: 'Undo' }).click()
   await expect(card).toContainText(/Riding 12:\d\d/)
 
-  await card.getByRole('button', { name: 'Docked along the way? Restart the timer' }).click()
+  await card.getByRole('button', { name: 'I re-docked: restart the timer' }).click()
   await expect(card).toContainText(/Riding 0:0\d/)
   // Nothing else changed: the link opened before is still marked opened, and it all survives a reload.
   await expect(page.getByRole('link', { name: /opened/ })).toBeVisible()
   await page.reload()
   await expect(card).toContainText(/Riding 0:\d\d/)
   await expect(page.getByRole('link', { name: /opened/ })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Coffee Shop')
+  await page.getByRole('button', { name: 'Full plan' }).click()
+  await expect(page.getByRole('region', { name: 'Your trip' })).toContainText('Coffee Shop')
+})
+
+test('mid-ride the plan cannot be changed by a stray tap: End ride asks again, and the rest is locked until then', async ({ page, context }) => {
+  await mockApi(context, { routes: 'ok' })
+  await skipInstallTip(page)
+  const card = await startRide(page, context)
+  // The end dock's room is always on the ride screen.
+  await expect(card).toContainText('docks open at your end dock')
+  await expect(page.getByRole('button', { name: 'Clear this plan' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Full plan' }).click()
+  await expect(page.getByRole('region', { name: 'Your trip' }).getByRole('button', { name: 'Edit' })).toHaveCount(0)
+  await expect(page.getByText('The plan stays as it is during the ride. End the ride to change it.')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to ride' }).click()
+  await card.getByRole('button', { name: 'End ride' }).click()
+  await expect(card).toContainText(/Riding \d+:\d\d/)
+  await card.getByRole('button', { name: 'Tap again to end' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear this plan' })).toBeVisible()
 })
 
 test.describe('ride alerts on an Android phone (Chrome tab)', () => {
@@ -699,8 +733,6 @@ test('"Just ride": a ride with no destination, back to the start or ending at an
   await page.getByRole('combobox', { name: 'Start' }).fill('Alpha')
   await page.getByRole('option', { name: /Alpha & Main/ }).click()
   await page.getByRole('button', { name: /Just ride — no destination/ }).click()
-  const card = page.getByRole('region', { name: 'Just ride' })
-  await expect(card).toBeVisible()
   await expect(page.getByText('Starts and ends at Alpha & Main')).toBeVisible()
   await expect(page.getByText(/loop · /)).toBeVisible()
   // Google Maps is held to the loop's shape: it starts and ends at the dock.
@@ -708,6 +740,8 @@ test('"Just ride": a ride with no destination, back to the start or ending at an
   expect(link.searchParams.get('origin')).toBe(link.searchParams.get('destination'))
   await page.screenshot({ path: 'test-results/just-ride.png', fullPage: true })
   // A short one-way ride ends at a dock with space far enough away.
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const card = page.getByRole('region', { name: 'Just ride' })
   await card.getByRole('button', { name: '15 min' }).click()
   await card.getByRole('radio', { name: 'At another dock' }).click()
   await expect(page.getByText('Ends at Charlie Square')).toBeVisible()
@@ -772,3 +806,54 @@ test('a ride is sent to Strava once connected, then links to the activity', asyn
   await expect(view).toHaveAttribute('href', 'https://www.strava.com/activities/424242', { timeout: 10_000 })
 })
 
+
+test('when no dock has anything to offer, the app says BCycle has likely closed for the season', async ({ page, context }) => {
+  await mockApi(context)
+  await context.route(/\/api\/stations/, (route) => {
+    const s = stations()
+    return route.fulfill({ json: { ...s, stations: s.stations.map((x) => ({ ...x, status: { ...x.status, bikes: 0, isRenting: false, isReturning: false } })) } as Json })
+  })
+  await skipInstallTip(page)
+  // A winter day in Madison: the usual reason is given; in summer it isn't claimed.
+  await page.clock.setFixedTime(new Date('2027-01-10T18:00:00Z'))
+  await page.goto('/')
+  await expect(page.getByText('No stations are available right now')).toBeVisible()
+  await expect(page.getByText(/likely closed for the season.*from sometime in December until sometime in March/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Plan a ride' })).toHaveCount(0)
+  await page.clock.setFixedTime(new Date('2026-07-10T18:00:00Z'))
+  await page.reload()
+  await expect(page.getByText('No stations are available right now')).toBeVisible()
+  await expect(page.getByText(/December/)).toHaveCount(0)
+})
+
+test('searching on a phone grows the sheet, and giving up puts it back', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'the sheet is for phones')
+  await mockApi(context)
+  await skipInstallTip(page)
+  await page.goto('/')
+  const search = page.getByRole('combobox', { name: 'Search stations or places' })
+  const size = () => page.getByRole('button', { name: /^Panel size/ }).getAttribute('aria-label')
+  await expect.poll(size).toContain('peek')
+  await search.click()
+  await expect.poll(size).toContain('full')
+  await search.fill('Bravo')
+  await expect(page.getByRole('option', { name: /Bravo Park/ })).toBeVisible()
+  await search.blur()
+  await expect.poll(size).toContain('peek')
+  // Choosing a dock opens its card, small, with the map around it.
+  await search.click()
+  await search.fill('Bravo')
+  await page.getByRole('option', { name: /Bravo Park/ }).click()
+  await expect(page.getByRole('region', { name: 'Station Bravo Park' })).toBeVisible()
+  await expect.poll(size).toContain('peek')
+})
+
+test('a phone held sideways plans in the side panel', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'a phone')
+  await mockApi(context, { routes: 'ok' })
+  await skipInstallTip(page)
+  await page.setViewportSize({ width: 852, height: 393 })
+  await page.goto(`/?start=st_a&to=${C[1]},${C[0]}&toName=Charlie%20Square&toStation=st_c`)
+  await expect(page.getByRole('link', { name: /Open in Google Maps|Part 1/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Panel size/ })).toHaveCount(0)
+})

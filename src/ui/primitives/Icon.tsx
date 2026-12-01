@@ -1,10 +1,14 @@
 // Inline SVG icon set (no icon font / external requests; works under the strict CSP). Stroke icons on a
-// 24×24 grid, currentColor.
+// 24×24 grid, currentColor. `bike` is drawn to stay clear at 15–24 px, and `dock` is a parking sign: the house it used
+// to be read as Home.
 
 const PATHS = {
-  bike: 'M5.75 17.83a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5Zm12.5 0a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM5.75 14.08h5l5.42-7.5M10.75 14.08 8.67 7.42M5 7.42h5.33M16.17 6.58h2.08M16.17 6.58l2.08 7.5',
-  dock: 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5',
+  /** The app's mark (app icon, launch screens: index.html has the same path). Too heavy for small sizes: see bike. */
+  logo: 'M5.75 17.83a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5Zm12.5 0a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM5.75 14.08h5l5.42-7.5M10.75 14.08 8.67 7.42M5 7.42h5.33M16.17 6.58h2.08M16.17 6.58l2.08 7.5',
+  bike: 'M5.6 19.4a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM18.4 19.4a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5.6 15.4 9 9h6l3.4 6.4M9 9l3 6.4L15 9M5.6 15.4H12M7.4 6.6h3M9 9l-.7-2.4M15 9l-.9-3h2.7',
+  dock: 'M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5ZM9.7 16.8V7.2h3a2.9 2.9 0 0 1 0 5.8h-3',
   walk: 'M13 4.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM10 21l2-6 2 2v4M12 15l-1-5 3-2 2 3 3 1M11 10l-3 1-1 4',
+  leaf: 'M5 19c0-9 5-14 15-14 0 10-5 15-13 15M5 21c1.5-5 4.5-8.5 9-11',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7l1-8Z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4 4',
   locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-4a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0-13v3m0 14v3M2 12h3m14 0h3',
@@ -49,8 +53,10 @@ const PATHS = {
 export type IconName = keyof typeof PATHS
 
 const FILLED: ReadonlySet<IconName> = new Set(['bolt'])
+/** Detailed glyphs get a thinner line, or their shapes fill in at small sizes. */
+const FINE: Partial<Record<IconName, number>> = { bike: 1.75, dock: 1.75 }
 
-export function Icon({ name, size = 24, className, title, strokeWidth = 2 }: { name: IconName; size?: number; className?: string; title?: string; strokeWidth?: number }) {
+export function Icon({ name, size = 24, className, title, strokeWidth }: { name: IconName; size?: number; className?: string; title?: string; strokeWidth?: number }) {
   const filled = FILLED.has(name)
   return (
     <svg
@@ -59,7 +65,7 @@ export function Icon({ name, size = 24, className, title, strokeWidth = 2 }: { n
       viewBox="0 0 24 24"
       fill={filled ? 'currentColor' : 'none'}
       stroke={filled ? 'none' : 'currentColor'}
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth ?? FINE[name] ?? 2}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}

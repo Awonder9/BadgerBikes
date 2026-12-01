@@ -6,7 +6,7 @@ import { setFetchImpl } from '../../lib/http'
 import { useRideStore } from '../../ride/rideStore'
 import { initialAppState, useAppStore } from '../../store/appStore'
 import { MADISON } from '../../test/factories'
-import { PinCard } from './panels'
+import { PinCard } from './PinCard'
 
 afterEach(() => {
   cleanup()

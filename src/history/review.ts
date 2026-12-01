@@ -43,6 +43,10 @@ export interface Review {
   timeOfDay: TimeOfDay | null
   /** 0 = Sunday … 6 = Saturday (null: no rides). */
   busiestWeekday: number | null
+  /** Rides that started in each hour of the day (0–23). */
+  hours: number[]
+  /** The docks rides started from most, at most 4. */
+  starts: Count[]
   /** Rides per day (week, month) or per month (year), for the chart. */
   buckets: number[]
   /** Car CO₂ avoided (kg) and riding calories (kcal), estimates (HISTORY). */
@@ -57,13 +61,13 @@ export interface Review {
 
 const TRAIL_KINDS: readonly PathKind[] = ['bikePath', 'sharedPath', 'protectedLane']
 
-function top(names: readonly string[]): Count | null {
+/** Most frequent first (ties: whichever came first). */
+function ranked(names: readonly string[]): Count[] {
   const counts = new Map<string, number>()
   for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1)
-  let best: Count | null = null
-  for (const [name, count] of counts) if (!best || count > best.count) best = { name, count }
-  return best
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
 }
+const top = (names: readonly string[]): Count | null => ranked(names)[0] ?? null
 
 const timeOfDayOf = (hour: number): TimeOfDay => (hour >= 5 && hour < 11 ? 'morning' : hour >= 11 && hour < 16 ? 'midday' : hour >= 16 && hour < 21 ? 'evening' : 'night')
 
@@ -125,12 +129,11 @@ export function buildReview(all: readonly RideRecord[], p: Period, timeZone: str
     trailShare,
     climbM: rides.reduce((s, r) => s + (r.climbM ?? 0), 0),
     loops,
-    places: [...rides.flatMap((r) => r.highlights).reduce((m, h) => m.set(h, (m.get(h) ?? 0) + 1), new Map<string, number>())]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5),
+    places: ranked(rides.flatMap((r) => r.highlights)).slice(0, 5),
     timeOfDay: (tod?.name as TimeOfDay | undefined) ?? null,
     busiestWeekday: wd ? Number(wd.name) : null,
+    hours: Array.from({ length: 24 }, (_, h) => hours.filter((x) => x === h).length),
+    starts: ranked(rides.map((r) => r.startName)).slice(0, 4),
     buckets,
     co2Kg: (meters / 1000) * HISTORY.co2KgPerKm,
     kcal,

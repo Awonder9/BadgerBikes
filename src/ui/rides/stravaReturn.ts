@@ -10,9 +10,7 @@ const handled = new Set<string>()
 export function openStravaReturn(search: string): boolean {
   const cb = parseStravaCallback(search)
   if (!cb) return false
-  const app = useAppStore.getState()
-  app.setPanel('rides')
-  if (app.sheet === 'peek') app.setSheet('half')
+  useAppStore.getState().setPanel('rides')
   const once = cb.code ?? cb.error ?? ''
   if (handled.has(once)) return true
   handled.add(once)

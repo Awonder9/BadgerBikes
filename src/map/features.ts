@@ -23,11 +23,14 @@ export const emptyCollection = <P>(): FeatureCollection<P> => ({ ...EMPTY, featu
 
 export type StationRoles = ReadonlyMap<string, StationFeatureProps['planRole']>
 
-/** Start dock = 'pickup', ride end = 'dropoff', intermediate stops = 'backup'. */
-export function rideRoles(startId: string | null, stopIds: readonly string[]): StationRoles {
+/**
+ * Start dock = 'pickup', ride end = 'dropoff', intermediate stops = 'backup'. A loop starts and ends at one dock: where
+ * bikes are picked up, until the rider is under way (`riding`) — from then on, where this one is docked.
+ */
+export function rideRoles(startId: string | null, stopIds: readonly string[], riding = false): StationRoles {
   const m = new Map<string, StationFeatureProps['planRole']>()
   stopIds.forEach((id, i) => m.set(id, i === stopIds.length - 1 ? 'dropoff' : 'backup'))
-  if (startId) m.set(startId, 'pickup')
+  if (startId && !(riding && stopIds.at(-1) === startId)) m.set(startId, 'pickup')
   return m
 }
 
@@ -82,18 +85,20 @@ export function buildPastLegFeatures(lines: ReadonlyArray<readonly LngLat[]>): F
 }
 
 export interface EndpointProps {
-  kind: 'origin' | 'pickup' | 'dropoff' | 'destination' | 'tripStop'
+  kind: 'origin' | 'pickup' | 'dropoff' | 'destination' | 'tripStop' | 'pin'
   label: string
 }
 
 /**
  * Start (when it isn't a dock) and destination markers; dock ends are shown by the station rings. `tripStops`: a
- * multi-stop trip's other stops (the leg on screen's own ends are drawn as start and destination).
+ * multi-stop trip's other stops (the leg on screen's own ends are drawn as start and destination). `pin`: the spot the
+ * rider dropped a pin on, while its card is open.
  */
-export function buildEndpointFeatures(dest: LngLat | null, origin: LngLat | null = null, tripStops: readonly LngLat[] = []): FeatureCollection<EndpointProps> {
+export function buildEndpointFeatures(dest: LngLat | null, origin: LngLat | null = null, tripStops: readonly LngLat[] = [], pin: LngLat | null = null): FeatureCollection<EndpointProps> {
   const features: FeatureCollection<EndpointProps>['features'] = tripStops.map((c) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { kind: 'tripStop', label: '' } }))
   if (origin) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: origin }, properties: { kind: 'origin', label: '' } })
   if (dest) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: dest }, properties: { kind: 'destination', label: '' } })
+  if (pin) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pin }, properties: { kind: 'pin', label: '' } })
   return { type: 'FeatureCollection', features }
 }
 

@@ -1,6 +1,7 @@
 # Badger Bikes — Architecture (v2)
 
-Status: **v2** (2026-11-18). v1 had an in-app turn-by-turn navigation engine and a walk–bike–walk trip
+Status: **v2** (2026-11-18; the interface as rebuilt for app version 2.0.0, 2026-12-01). v1 had an in-app turn-by-turn
+navigation engine and a walk–bike–walk trip
 planner; both were removed when navigation moved to Google Maps. Code contracts live in `src/types.ts`,
 `src/config.ts` (every tunable), `src/api/contract.ts`, `src/routing/types.ts`, `src/store/types.ts`,
 `src/map/types.ts` and `src/lib/upstream.ts`. When this document and a contract file disagree, the contract
@@ -17,41 +18,56 @@ no permission prompt; `APP.defaultSystemId` = Madison when none is within `SYSTE
 in the same request that loads that city's stations; Settings → City switches it (the current ride plan is
 cleared, since it belongs to the old city's stations).
 
-1. **Live station map**: bikes and open docks, auto-refreshed, freshness badge, Bikes/Docks toggle
-   (*E-bikes* with *Prefer e-bikes* in cities with both kinds), accessible station list (also the fallback
-   without WebGL2), *Nearest open dock* (where can I return this bike?), an offline banner. A launch screen
-   covers the app until the first live snapshot arrives (Retry / Continue if BCycle is unreachable).
-2. **Station card**: status banner, live counts with trend, ~walk estimate, *Start ride here* / *Ride to
-   here*, walking *Directions* (Google Maps), *Share*, *Street View* (`streetViewUrl`: a Maps URL that opens
-   Google's panorama nearest the dock; no API key), a *BCycle* button (app hand-off), *Watch this station*, star.
-3. **Ride planner** (§7): start dock (search, map tap, or *Nearest dock with bikes*) with its e-bike/classic
-   mix, or *I'm already on a bike* (plan from the rider's position, timer running) → destination (search, map tap, quick chips for saved and recent places) → two route options
-   (*Direct*: Google Maps picks the streets between docks, the line is a preview; *Bike-friendly*: Google is
-   held to its trails by a few waypoints) → docks along the route (preselected, uncheck to skip) →
-   Google Maps links (split into parts) + a walking link.
-4. **Ride in progress**: parts opened are tracked ("Next: Part 2 → dock"), ride timer against the pass's
-   included minutes (the planner asks for the pass on the first ride in a city), end-dock watch with nearby
-   replacement docks, alerts in the app and — Web Push from the Worker; in the iOS/Android apps, the timer's
-   alerts scheduled on the phone (§12) — in the background while Google Maps is in front, a banner back to the
-   plan. The plan and progress persist on the device until the last
-   link (walk, or last ride part) is opened or the rider arrives, because switching to Google Maps can
-   reload the page.
+1. **Live station map**: a quiet base map with the bike paths drawn in and a ring marker per dock (§8), bikes and open
+   docks auto-refreshed with their age, a Bikes/Docks toggle (*E-bikes* with *Prefer e-bikes* in cities with both
+   kinds). It opens on the rider when location is already allowed and they are by the docks, else on the city's
+   center. The home panel (*Where to?*, *Plan a ride*, *Just ride*) lists the docks nearest the rider — or the city
+   center, with *Use my location* — and *Nearest bike* / *Nearest dock* (where can I return this bike?); *All stations*
+   is the accessible list, found by name and filtered (*Has bikes*, *Has docks*, *Starred*), and the fallback without
+   WebGL2. An offline banner. A launch screen covers the app until the first live snapshot arrives (Try again /
+   Continue if BCycle is unreachable).
+2. **Station card**, as tall as its content (swipe it down to close): live counts in large figures with the trend, a
+   status banner, ~walk estimate, *Start here* / *Ride here*, and tiles: *Walk* (Google Maps), *Street* (`streetViewUrl`:
+   a Maps URL that opens Google's panorama nearest the dock; no API key), *Notify* (tell me when one frees up), *Share*,
+   *BCycle* (app hand-off); star.
+3. **Ride planner** (§7), destination first (search, map tap, chips for saved and recent places). It starts at the
+   rider when location is already allowed and a dock is near; otherwise they choose: *Start from my location*, a
+   searched place or dock, a dock tapped on the map, or *I'm already on a bike* (plan from the rider's position, timer
+   running). Once there is a route the setup folds into a two-line trip with *Edit*, and what was asked for comes
+   first: the whole time and arrival, walk → ride → walk to scale, the end dock and its room; then two route options
+   (*Direct*: Google Maps picks the streets between docks, the line is a preview; *Bike-friendly*: Google is held to
+   its trails by a few waypoints), docks along the route (preselected, uncheck to skip), details, and — always in
+   reach at the bottom — the Google Maps links, numbered in the order they are used (walk, ride parts, walk).
+4. **Ride screen** (`RideMode.tsx`, once the rider has set off): the time left on the pass in a ring (the planner asks
+   for the pass on the first ride in a city), the end dock's room with nearby replacement docks when it runs low, the
+   next Google Maps link, *Nearest dock*, *I re-docked*, *End ride* (a second tap confirms), and *Full plan*. Alerts in
+   the app and — Web Push from the Worker; in the iOS/Android apps, the timer's alerts scheduled on the phone (§12) —
+   in the background while Google Maps is in front; a banner back to the ride from anywhere else in the app. The plan
+   and progress persist on the device until the last link (walk, or last ride part) is opened or the rider arrives,
+   because switching to Google Maps can reload the page.
 5. **Share a ride**: link with start dock, destination and route option (Web Share or clipboard).
 6. **Search**: local station match + Photon places; saved places (Home/Work/starred) and recents (clearable
    in Settings).
-7. **First-visit tip**: how to add the app to the home screen (iOS Safari / Android Chrome), shown once (never
-   in an installed app or the native apps).
+7. **Install tip**: how to add the app to the home screen (this phone's steps; on a computer it asks which phone),
+   offered once, after the rider has opened a dock or planned a route and is back on the map — never first, mid-ride,
+   in an installed app or the native apps.
 8. **About**: attributions, operator contact, "Report a map problem", the app's Instagram (`APP.instagram`; also a
    row in Settings; null hides both).
-9. **Weather** (`WeatherStrip`, home panel and planner): the city's temperature and conditions, feels-like, wind
+9. **Weather** (a chip on the home panel, `WeatherStrip` behind it and in the planner): the city's temperature and
+   conditions, feels-like, wind
    with direction (gusts when they beat it by `WEATHER.gustShowDeltaKph`), and today's sunrise/sunset in the
    city's time zone — from `GET /api/weather` (Open-Meteo, for the city's center: nothing about the rider is
    sent), refreshed every `CACHE_TTL_MS.weather`; hidden until it loads or when it can't.
 10. **Just ride** (§7b): a ride with no destination, of a chosen length, along trails and past scenic places, back
     to the start dock or ending at another dock.
 11. **Your rides** (§8b): the rides started from plans, recorded on the device, with weekly / monthly / yearly
-    reviews as story cards.
+    reviews as story cards, each with its own picture, and one to share.
 12. **Send to Strava** (§8c; switched off for now): a recorded ride as a Strava activity (opt-in; the planned route, said so).
+13. **Closed for the season** (`src/lib/season.ts`, `ServiceNotice`): when no dock in the city lets a bike be taken, the
+    home panel says *No stations are available right now* instead of search and planning (the list and the planner
+    say it too). Read from the live feed, never from the calendar alone; the calendar only explains it: in the months a
+    city of `SEASON.closesForWinter` usually closes (Madison: December to March), that BCycle has likely closed for the
+    season, elsewhere that it may have. The launch screen adds the same hint when the feed can't be reached then.
 
 **Non-goals**: unlocking bikes or accounts (the official BCycle app does that), turn-by-turn guidance
 (Google Maps does that), fare calculation, offline maps, accounts/sync (saved data, ride history included, is
@@ -94,14 +110,14 @@ Browser (React app, static assets on Cloudflare)       Cloudflare Worker (/api/*
 
 | Service | Use | Facts that shape the code |
 |---|---|---|
-| BCycle GBFS (`gbfs.bcycle.com/{system}/{feed}.json`, GBFS 1.1) | stations | Fetch feed URLs directly (no discovery). Booleans `0/1` (1.1) or `true/false` (2.1) → `v === true \|\| v === 1`. Timestamps epoch **seconds** → ms at the boundary. `num_bikes_available_types {classic, smart, electric}` on every station; `smart` always 0 (ignored). `last_reported` == feed time (ignored). No `capacity`. `Cache-Control: public, max-age=60` (CloudFront; query strings ignored — never cache-bust). Names may have trailing spaces and `&`. `rental_uris` 301 to a Revolution marketing page (BCycle rebranded to Revolution, June 2026) — use `system_information.rental_apps` (`bcycle://` + store links) instead. Pricing `url` lacks a scheme. Seasonal systems can list 0 stations (bcycle_truckee); some systems have 1–2 stations. |
+| BCycle GBFS (`gbfs.bcycle.com/{system}/{feed}.json`, GBFS 1.1) | stations | Fetch feed URLs directly (no discovery). Booleans `0/1` (1.1) or `true/false` (2.1) → `v === true \|\| v === 1`. Timestamps epoch **seconds** → ms at the boundary. `num_bikes_available_types {classic, smart, electric}` on every station; `smart` always 0 (ignored). `last_reported` == feed time (ignored). No `capacity`. `Cache-Control: public, max-age=60` (CloudFront; query strings ignored — never cache-bust). Names may have trailing spaces and `&`. `rental_uris` 301 to a Revolution marketing page (BCycle rebranded to Revolution, June 2026) — use `system_information.rental_apps` (`bcycle://` + store links) instead. Pricing `url` lacks a scheme. Seasonal systems can list 0 stations (bcycle_truckee); some systems have 1–2 stations. Madison closes for winter with its feed still up: every dock `is_installed` 1 but `is_renting` and `is_returning` 0, a few bikes left behind (Internet Archive copies of 2025-02-11 and 2026-02-13; the latter is a test fixture). In season a couple of docks can be like that on any day. |
 | Valhalla (FOSSGIS, `valhalla1.openstreetmap.de`) | routes, text | Primary for everything routing. `units` (`miles`/`kilometers`) changes lengths AND spoken text. Shape = polyline **precision 6**, decodes to [lat, lon] → swap. Maneuvers share boundary indices; arrive has begin == end. `verbal_transition_alert_instruction` has **no distance** and often equals the pre text. Default `search_cutoff` is 35 km (silently snaps a lake pin 1.6 km away). Errors: HTTP 400 `{error_code}` — 170 unconnected, 171 no edges near location, 154 distance limit (bike 150 km), 442 no path. |
 | OSRM (FOSSGIS, `routing.openstreetmap.de/routed-{bike,foot}`) | **route-only** fallback | **Never use `/table`** (6 req/min per IP, burst 1, each cell counts as a request). HTTP 200 can carry `code != 'Ok'` (treat as error). Steps carry no text and no shape indices; arrive step geometry is degenerate. `radiuses` for user points; never send hints. |
 | Photon (`photon.komoot.io`) | search, reverse | `bbox` hard filter (`minLon,minLat,maxLon,maxLat`), `zoom=14`, `location_bias_scale=0.2`, `limit=8` then de-dup to 5. `extent` is `[minLon, maxLat, maxLon, minLat]`. Empty reverse → "Dropped pin". Fair use; extensive use gets throttled. |
 | Open-Meteo (`api.open-meteo.com/v1/forecast`) | weather | No key; free for non-commercial use, attribution "Weather data by Open-Meteo.com" (CC BY 4.0, shown under the weather and in About). Asked for the **city's center** in its IANA zone (`timezone`, so sunrise/sunset are the city's day) with `timeformat=unixtime`; metric units (the client converts). Errors: HTTP 400 `{error, reason}`. Gate group `openmeteo`; cached `CACHE_TTL_MS.weather` (its current values update every 15 min). |
 | Overpass API (`overpass-api.de`, at build time only) | trails + scenery for Just ride | Queried by `npm run update-scenic` (one query per city, 5 s apart, never by the app or Worker): the public instance asks for < 10,000 queries/day, no parallel queries, a User-Agent, and backing off on 429/504 (it also answers 502 when overloaded: the script retries after 30 s). Output: `src/data/scenic/<system>.json` (ODbL, "© OpenStreetMap contributors"). Big cities can time out at 25 s (`OVERPASS_TIMEOUT_S`); `OVERPASS_URL` selects another instance. |
 | Strava API (`www.strava.com`) | Send to Strava | OAuth 2 (authorization code); exchange **and refresh need the client secret** (no PKCE) → Worker. Access tokens last 6 h; every refresh returns a new refresh token (the old one stops working). Upload: multipart `file` + `data_type=gpx`, `sport_type` (`Ride` / `EBikeRide`), `external_id`; **every GPX point needs a `<time>`**. Async: poll `GET /uploads/{id}` (≤ 1/s; ~2 s typical); `error` "… duplicate of activity N". 401 = revoked. Limits per app: 200 requests / 15 min, 2,000 / day; new apps accept only their owner until their athlete capacity is raised (10) or reviewed (more). Brand rules: "Connect with Strava" links to its authorize page; "View on Strava" bold in #FC5200. |
-| OpenFreeMap (`tiles.openfreemap.org/styles/{liberty,dark}`) | tiles | Fonts: **Noto Sans Regular/Bold/Italic only** (MapLibre's default font 404s). Attribution comes from TileJSON — keep the attribution control on. |
+| OpenFreeMap (`tiles.openfreemap.org/styles/{positron,dark}`) | tiles | Fonts: **Noto Sans Regular/Bold/Italic only** (MapLibre's default font 404s), without symbols such as ✕: draw those. Both styles carry the OpenMapTiles source (`openmaptiles`: `transportation` with `class: path`, `subclass: cycleway`; `landcover`; `park`), which the app's own layers use. Attribution comes from TileJSON — keep the attribution control on and in sight. |
 
 **Usage policies (must comply):** FOSSGIS = at most 1 request/second **for both hosts combined**, no heavy use,
 valid User-Agent identifying the app, attribution "© OpenStreetMap contributors" + link to
@@ -228,6 +244,15 @@ they unlocked the bike (`RIDE.onBikeUnlockedAgoMinutes`), the app finds them onc
 it and isn't a dock unlock), the dock nearest it is the plan's start dock (bookkeeping only; `continuingRide`), and
 the ride timer starts at the chosen time. A new destination keeps it; changing the start or *End ride* ends it.
 
+**Order of the planner** (`RidePlannerPanel.tsx`): *Where to?* and *From* (`PlannerSetup.tsx`) until there is a route,
+then the trip card and the results (`RouteResults.tsx`, `HandOff.tsx`); *Edit* brings the choices back until the plan
+has a new route (for *Just ride*, until *Done*). A plan opened without a start begins at the rider (`useStartAtRider`):
+only when location is already allowed (it never asks) and a dock is within `RIDE.autoStartMeters`, once per opening, so
+a start they clear stays cleared. Once the rider has set off (`setOff`: a link opened, or the walk to the dock) the
+planner is the ride screen (`RideMode`), and *Full plan* shows the plan under a one-line timer (`RideStrip`), without
+*Edit* or *Clear*: changing an end would clear the ride's timer and alerts. The map's framing of a new route covers the
+whole trip (the start, the destination and the walks, not only the bike line).
+
 **Start from anywhere** (`pickup.ts`): the start (`ride.origin`) is a place or a dock. From a place, up to
 `RIDE.pickupCandidates` docks with bikes within `RIDE.pickupWalkMeters` are ranked by estimated walk +
 estimated ride to the destination (+ a penalty for nearly empty docks); the best is used until the rider
@@ -241,7 +266,7 @@ route is drawn only up to the end dock (`rideTrack`), its path colors too (`clip
 up to where they pass closest to it. An end dock more than `RIDE.offRouteTailMeters` off the line (the dock closest
 to a far destination) is reached by a routed bike leg from the line's nearest point (straight until it loads); the
 GPX file uses the same leg. Opening the
-first ride part does not start the ride timer when there is a walk to the dock first; the ride card asks
+first ride part does not start the ride timer when there is a walk to the dock first; the ride screen asks
 "I've unlocked a bike".
 
 **Multi-stop trips** (`tripStore.ts`, `src/ui/ride/TripStops.tsx`): an ordered list of destinations
@@ -263,7 +288,7 @@ ends the trip. Editing stops re-plans the leg on screen only when its two ends c
   the leg starts at the stop's dock (or the dock nearest it, only as the route's start: the start card shows
   *On your bike from the last leg* instead of its counts, and can't be changed) and `continuingRide` carries the
   same BCycle ride's timer: re-routing, other route options and a new destination keep it, and opening the leg's
-  first link doesn't restart it (a later re-dock does). `rideActive` (ride card, banner, alerts, live counts,
+  first link doesn't restart it (a later re-dock does). `rideActive` (ride screen, banner, alerts, live counts,
   arrival) includes such a ride before any of the leg's links is opened. *End ride* clears it. Planning a
   finished leg again un-finishes it. Plans from before this (a finished leg not saved) still open on the next
   leg at launch (`reconcileTrip`); a trip that doesn't match the saved plan is dropped. The
@@ -277,8 +302,10 @@ dock connectors, background priority, cached), classifying each edge by `use` / 
 `road_class` into bike path → shared-use path → protected lane → bike lane → shared lane → quiet street →
 road with traffic, and summarizing `mean_elevation` (3 m dead band) into climb/descent and a profile.
 With `shape` + `edge.begin/end_shape_index` it also returns the route as same-kind segments, drawn as the
-colored line on the map (`PATH_COLORS` in `src/map/colors.ts`, shared with the breakdown legend). The
-planner card and the map share one cached request (`src/data/routeDetails.ts`).
+colored line on the map (`PATH_COLORS` in `src/map/colors.ts`, shared with the breakdown legend, whose gray is
+lighter on dark: `pathColor`). The map, the details card and the chosen route card's thin mix bar share one cached
+request (`src/data/routeDetails.ts`); the other route cards show theirs only if they were chosen before (`cachedOnly`),
+so the public routing server is still asked about one route.
 
 **Docks along the route** (`stationsAlongRoute.ts`): only docks on the route line (≤ 50 m) are offered, in
 ride order. Each row shows the ride to it from the previous chosen stop (or the start) — for an optional dock, the
@@ -314,7 +341,7 @@ mid-ride. How much each option steers is its `handoff` (`BIKE_ROUTING.options`):
 - `exact` (not used by an option now; switch one to it in config): via points so no stretch exceeds
   `GOOGLE_HANDOFF.maxGuidedGapMeters`, using the fewest points, on trail sections where that costs no extra
   point. It follows the line closely, at the cost of a stop every few minutes;
-- each route card shows its waypoints (`viaPointCount`, counted without docks; called waypoints, not stops, which
+- each route card shows its waypoints (`viaPointCount`, counted without docks; as *extra taps*, not stops, which
   are the docks), and a line under the cards
   explains the chosen option's hand-off with its actual count;
 - the result is split into parts of ≤ 3 waypoints, ending a part at a dock when possible; each part records
@@ -344,25 +371,27 @@ options are locked (`routeChoiceLocked`: a link opened, or a timer that isn't a 
 other option used to clear the timer and its alerts; ending the ride unlocks them. A saved ride whose timer started
 more than `RIDE.maxRideAgeMs` ago (12 h: the rider never came back to end it) is restored without its progress.
 
-**Ride in progress** (`rideProgress.ts` pure; `useRideStatus.ts`, `RideProgress.tsx`): timer vs the pass's
+**Ride in progress** (`rideProgress.ts` pure; `useRideStatus.ts`; `RideMode.tsx` the screen, `RideProgress.tsx` the
+banner over the map while it is closed): timer vs the pass's
 included minutes (warn at `RIDE.timerWarnMinutes`), end dock `ok | low | full` for the party, replacement
 docks with space within `RIDE.replacementRadiusMeters` of the destination (each with a Google Maps link from
 the rider's position), one-shot alerts (vibration + system notification if permitted, shown through the
 service worker's `showNotification` because Android Chrome refuses `new Notification()`; tapping one focuses
 the app via `public/sw-notifications.js`). Mid-ride, a dock tapped on the map opens its card (it never
-replaces the destination, which would also clear the ride timer and opened parts); *Nearest open dock* is on
-the ride card too. While a BCycle ride is under way (`rideUnderWay`: a part opened or the timer started), that
-card's *Ride to here* — and a dropped pin's *Ride here* (a long press, or a saved place's marker) — is a Google
+replaces the destination, which would also clear the ride timer and opened parts); *Nearest dock* is on
+the ride screen too. While a BCycle ride is under way (`rideUnderWay`: a part opened or the timer started), that
+card's *Ride here* — and a dropped pin's (a long press, or a saved place's marker) — is a Google
 Maps bike link from the rider's position, like the replacement docks', instead of a new plan (which would start
 from the first dock and clear the timer). The first ride in a city asks which pass the rider has (only when its
 passes include different times; `passChoiceMatters`), so the timer warns at the right moment.
-- **Docked along the way** (`redockAlongWay`, ride card while a timer runs): the rider docked at a dock the plan
+- ***I re-docked*** (`redockAlongWay`, ride screen while a timer runs): the rider docked at a dock the plan
   didn't stop at and took a bike again — say on the bike kept from an earlier trip leg. Only `rideStartedAtMs`
   restarts (now); the leg, its opened links, a kept bike (`continuingRide`) and the trip stay. Every alert follows
   the timer's start (in-app alerts are keyed by it, the Worker treats a new start as a new ride, the apps
   reschedule), so they re-arm. Undo for `RIDE.redockUndoSeconds` (a stray tap would lose the ride time).
   `redockedAtMs` (saved) marks the claim: a link starting at a dock opened within `RIDE.redockLinkGraceSeconds`
   is that same unlock and keeps the claimed, earlier start instead of restarting again; later it is a new ride.
+- ***End ride*** asks for a second tap within `UI.endRideConfirmMs` (a stray one would lose the timer and its alerts).
 
 **Background ride alerts** (Web Push; `src/ui/ride/backgroundAlerts.ts`, `worker/rideAlerts*.ts`,
 `worker/webPush.ts`): a web page cannot run while Google Maps is in front, so while a ride is under way and
@@ -381,12 +410,12 @@ itself (a 4xx other than 408/429: a malformed message, a key it won't take after
 retrying can't fix; timeouts, 429 and server errors retry after `PUSH.retryMs`; everything is deleted at the latest
 `PUSH.maxRideMs` after the ride started. Pushed and
 in-app alerts share notification tags (`ALERT_TAGS`), so one replaces the other. Without push the in-app
-alerts still work. The ride card's alerts section (`src/ui/ride/AlertsHelp.tsx`, rules in `alertsGuide.ts`)
+alerts still work. The ride screen's alerts section (`src/ui/ride/AlertsHelp.tsx`, rules in `alertsGuide.ts`)
 tells the rider what this phone needs: on iPhone in a Safari tab, the Add to Home Screen steps (tabs can't
 receive web push; the Home Screen app keeps its own storage, so the ride is planned there); on Android, to
 allow Chrome's notifications too if Android asks; once blocked, how to allow them again (Android tab,
 installed Android app, iPhone Settings); in an Android browser without notifications, to use Chrome. The iPhone
-Home Screen steps (planner footer and ride card) have ✕: `settings.alertsHintHidden` hides them there and shows
+Home Screen steps (planner footer and ride screen) have ✕: `settings.alertsHintHidden` hides them there and shows
 them in Settings → *Alerts during a ride* instead (`AlertsSettings`, with *Show it in the ride planner again*). It never
 promises background alerts when the server has no VAPID keys. The iOS/Android apps have no Web Push: they
 schedule the timer's alerts on the phone instead, and "end dock full" shows while the app is open (§12).
@@ -449,14 +478,49 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
 
 ## 8. Client UI (`src/ui`, `src/map`, `src/store`, `src/location`, `src/data/hooks.ts`)
 
-- **Layout**: MapView mounted once. Desktop side panel for wide screens; otherwise full-screen map + bottom
-  sheet (peek/half/full in `svh`, so the on-screen keyboard never resizes it; "full" stops below the map
-  buttons). `h-dvh`, safe-area insets.
+- **Layout** (`AppShell.tsx`): MapView mounted once, under either a bottom sheet (a phone held upright) or a side panel
+  (`SIDE_LAYOUT`: wide and tall screens, a mouse with room, and a phone held sideways, where the sheet would leave no
+  room for content; `UI.sidePanelPx`, at most 46 % of the width). `h-dvh`, safe-area insets. Banners and messages
+  (offline, ride, notices) stack under the map buttons, beside the side panel. Panels that take over fade in; a panel
+  opens scrolled to its top.
+- **Bottom sheet** (`BottomSheet.tsx`; sizes and where a drag ends in the pure `sheetSnap.ts`): peek / half / full, where
+  "full" stops below the map buttons. Every panel opens at its own size (`OPENS_AT` in `appStore.ts`: the map's own small,
+  planning at half, what is read tall); the panel already open keeps the size the rider gave it. A dock's or pin's card
+  and the ride screen are as tall as their content (`fit`, up to `UI.sheet.maxFit`); swiping a card down closes it.
+  Fingers are read from touch events on the whole sheet (pointer events are taken away mid-gesture by a scrolling
+  container): the handle and header always drag, the content drags when it is at its top or at the smallest size, a
+  sideways swipe and the focused text field never do; a flick (`UI.sheet.flickPxPerMs`) goes one size further. With a
+  mouse the handle drags; a tap steps through the sizes. Sizes come from the app area, not the window, which shrinks
+  while a phone's keyboard is open. The map gets the sheet's final height once, as the sheet starts towards it (on every
+  frame it redrew the map and cancelled camera moves), and `--sheet` / `--map-credit` (`index.css`) keep the map's credit
+  above the sheet, hidden only where the sheet leaves no map to credit. A search field that takes focus grows the sheet
+  to full, at once, and gives the size back when it loses it (`SearchBox`).
+- **Colors and controls**: components use role tokens (`src/index.css`: surface, card, field, ink, muted, accent, tint,
+  warn, danger … set once per theme; `color-scheme` and `accent-color` make native controls follow), not palette shades.
+  Teal is the app's one green (brand, available, Just ride); other greens are bike paths only. Text is at least 13 px
+  (the map's credit aside), with 4.5:1 contrast in both themes. Every button is one of `src/ui/primitives/Button.tsx`
+  (variant and size, at least 44 px tall; colors never come through `className`, where the stylesheet's order decides
+  between two color utilities), selects and switches are in `Field.tsx`, and counts in `Availability.tsx`.
+- **Base map** (`src/map/baseMap.ts`, after every style load): the quiet `positron` / `dark` styles, with the app's own
+  land, water and green colors (`BASE_MAP`), parks and green space under the water, and bike paths over the roads —
+  from the style's own tiles, so no extra request.
+- **Markers** (`stationIcons.ts`, drawn on a canvas and added as images; `stationStyle.ts`, the layers' expressions): a
+  disc with the count, in a ring that fills with the dock's share of bikes (or open docks): teal, amber when low (they
+  differ in lightness too, ≥ 2.5:1), a broken red ring and a 0 when there are none, a cross and no number out of service
+  — never by hue alone. Below `MAP.countZoom` they are dots. What a marker counts follows its part in the plan: bikes
+  where the ride starts, open docks where it stops or ends, else the map's own view (while a route is planned, docks; the
+  Bikes/Docks toggle is hidden then). A loop's dock counts bikes until the rider is under way, docks after. The
+  destination and a dropped pin are teardrop pins (a destination that is the end dock has only its ring). With a mouse, a
+  dock under the pointer shows its name and counts and the pointer changes.
 - **Map**: maplibre-gl (with its CSS) is imported only by `src/map/maplibre.ts`, which sets the worker URL
   and is loaded on demand: `src/map/MapView.tsx` imports maplibre's types only and starts the dynamic import
   when the app starts, so the ~1 MB library never delays the first paint or the first station request (a
   static import of anything in maplibre-gl elsewhere would pull it back into the startup bundle). Until the
-  map exists, the MapApi keeps padding and the latest camera request and applies them on creation. Station
+  map exists, the MapApi keeps padding and the latest camera request and applies them on creation. North stays up
+  (rotation and pitch are off: nothing needs them, and there was no way back). A city opens on its center at
+  `MAP.openZoom`, close enough for counts (a small city is framed whole). Camera moves are worked out for the part of the
+  map that will be visible (`settlePadding`), and one under way starts over when the sheet resizes meanwhile
+  (`moveCamera`); otherwise the map shifts along with the sheet. Station
   source with `promoteId: 'id'`; mode toggle changes paint only; the station features are re-uploaded when
   the city, data revision, party size, plan roles or stars change; chosen route on top of faded alternatives;
   start/stops/end rings; selection via feature-state (re-applied after a style reload); user location dot
@@ -468,18 +532,21 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   (touch timer or the browser's contextmenu) picks a point once. While planning, a tapped dock fills the
   planner (start, then destination) instead of opening the station card. A station opened from search, the
   list, a star or a link is brought into view at street level (`MAP.revealZoom`) when it is off screen, under
-  the panel or the map is zoomed out further; a tapped dot leaves the camera alone. Attribution links open
+  the panel or the map is zoomed out further (a dropped pin too, when it is out of view); a tapped dot leaves the
+  camera alone. Credits: phones show the map's own (its license), larger screens also the search and routing services
+  and *Report a map problem*, all of which About lists everywhere; they open
   beside the app (the Home Screen app has no browser bar to come back with). A saved place's marker opens its
   place card with the saved name: its spot (Home, Work) is never sent out for a reverse lookup, as a dropped pin's is.
-- **Location** (`src/location/locationStore.ts`): watched only after the rider asks (Locate, Nearest dock,
-  "My location" search); asking again after an error (denied, unavailable) starts a new watch, and Locate
-  says why when there is no position (in the apps: allow it in the phone's settings, `locationProblemText`).
+- **Location** (`src/location/locationStore.ts`): watched only after the rider asks (Locate, *Use my location*, Nearest
+  bike / dock) or when it is already allowed at launch (`useOpenOnRider`: the map opens on them, unless they have moved
+  it) and when the planner opens (§7); the app never prompts on its own. Asking again after an error (denied,
+  unavailable) starts a new watch, and Locate says why when there is no position (in the apps: allow it in the phone's settings, `locationProblemText`).
   `waitForFix()` for one-shot needs: a fresh fix, else the next one, else (on timeout) the last known position. A
   position that is none (coordinates out of range or not numbers, no finite accuracy) is dropped (`toGeoFix`).
 - **Stores**: `useAppStore` (persisted: settings, saved/starred/recent places — device-only, explained in
   Settings), `useRideStore` (§7), `useLocationStore` (never persisted).
-- **Refresh**: the home panel's *Refresh* button refetches station counts immediately (BCycle itself
-  publishes about once a minute, so that is the freshest possible).
+- **Refresh**: tapping the freshness note (*Live · 20 s ago*; home panel, list) refetches station counts immediately
+  (BCycle itself publishes about once a minute, so that is the freshest possible).
 - **Data hooks**: `useStationsSnapshot` polls `/api/stations` (`cache: 'no-store'`) after the feed's CDN
   expiry, refetches on focus, keeps the last data on error, tracks `revision`/`changedIds`; it has no timers
   (many always-mounted components use it) — the freshness badge ages on its own clock. The first request
@@ -491,8 +558,8 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   derivation and shares the docks-along-route computation across its callers.
 - **Map while planning and riding**: once a route is shown, only the start dock and the docks along the route
   (the selectable stops) stay on the map, also after a Google Maps part is opened; mid-ride the end dock's
-  replacements join them once it is low or full, and a dock the rider picked (a tap, *Nearest open dock*) always
-  shows. Other docks are filtered out until you leave the planner (the browse panel shows every dock).
+  replacements join them once it is low or full, and a dock the rider picked (a tap, *Nearest dock*) always
+  shows. Those few show their counts however far out the route is framed. Other docks are filtered out until you leave the planner (the browse panel shows every dock).
 - **Prefer e-bikes** (`settings.preferEbikes`, offered only when `fleetComposition` is `mixed`): the Bikes
   view counts e-bikes (`ebikeState` / `ebikes` feature properties; the toggle reads *E-bikes*), pickup
   ranking adds `RIDE.pickupNoEbikePenaltyS` for docks without enough e-bikes, and planner estimates use
@@ -500,15 +567,15 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   `bikeKind: 'electric'` (Valhalla's `cycling_speed` = `SPEEDS.bikeKph.electric`), because the route cards,
   stop times and re-docks all follow the chosen route's pace. A plan already routed keeps its times until it is
   routed again.
-- **Nearest open dock** (`useNearestOpenDock`, home panel and ride card): the rider's position →
+- ***Nearest dock*** (`useNearestOpenDock`, home panel and ride screen): the rider's position →
   `nearestOpenDock` (closest dock where the party can return, any distance) → docks view, its card open.
-- **Nearest bike** (`useNearestStation('bike')`, home panel beside Nearest open dock): the rider's position →
+- ***Nearest bike*** (`useNearestStation('bike')`, home panel): the rider's position →
   `nearestBike` (closest dock where the party can rent, any distance) → bikes view, its card open.
 - **Offline banner**: `navigator.onLine` (`useOnline`); it shares a stack under the map buttons with the
   ride banner. React Query refetches the counts on reconnect.
 - **Launch screen**: a static copy in `index.html` (inline CSS, no JavaScript) paints as soon as the page
   arrives; `LoadingScreen.tsx` replaces it on the first render with the same layout (status lines reserve two
-  lines in every language, so nothing shifts) and stays until the first snapshot; the install tip waits for it.
+  lines in every language, so nothing shifts) and stays until the first snapshot.
 - **Startup order**: the first station request leaves before React renders; maplibre and the ride planner
   (`RidePlannerPanel`, its own chunk) load on demand. Work that can wait starts once the first counts are in and
   the map has drawn (`src/map/mapSettled.ts`), or `UI.deferredStartMaxMs` at the latest (`AfterStartup` in
@@ -587,10 +654,16 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   months, years. Totals, rides per day/month, longest ride, go-to dock and route, docks visited, share on paths and
   protected lanes (rides whose path details were known), climb, time of day, busiest weekday, streak, Just ride
   places, CO₂ avoided (`HISTORY.co2KgPerKm`) and calories (MET × 70 kg), change vs the period before, and a persona
-  from the strongest habit. `ReviewStory` plays them as full-screen cards (tap sides / arrows, auto-advance
+  from the strongest habit. The panel opens on the latest period that has rides. `ReviewStory` plays them as full-screen
+  cards (tap sides / arrows, auto-advance
   `HISTORY.storyCardMs`, a press longer than `HISTORY.storyTapMaxMs` only pauses, Escape or Android's Back closes —
-  `openOverlay` in `backButton.ts` —; cards without data are skipped; text share at the end), rendered on the page itself
-  (a portal): inside the panel, the ride and offline banners and notices over the map drew on top of it. The home panel offers
+  `openOverlay` in `backButton.ts` —; cards without data are skipped), rendered on the page itself
+  (a portal): inside the panel, the ride and offline banners and notices over the map drew on top of it. Each card has a
+  picture made from the rides: every route on one drawing, bars, the go-to docks ranked, a trail-share ring, a 24-hour
+  dial, leaves (`RouteArt.tsx`; `routeArt.ts`, pure, fits recorded lines into a box — the planned routes' shapes, without
+  a map). *Share* at the end draws one picture on the device (`shareImage.ts`, a canvas PNG: routes, totals, persona)
+  and hands it to the share sheet, with words where files can't be shared, or as a download on a computer; the rider
+  sees it before sending it. The home panel offers
   the newest unseen review with rides: the year's in December and January, last month's in a month's first
   `HISTORY.monthlyOfferDays`, last week's in a week's first `HISTORY.weeklyOfferDays`.
 
@@ -671,6 +744,12 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   router fallbacks and the busy rejection, route options, docks along the route, Google link building
   (snapping, via points, part splitting, labels), ride store persistence/progress, ride timer and end-dock
   watch, nearest open dock, URL params, gate core, worker endpoints (incl. the first-visit nearest city).
+- Interface: the sheet's sizes and where drags and flicks end (`src/ui/layout/sheetSnap.test.ts`) and each panel's own
+  size (`src/store/appStore.test.ts`); what a marker counts by its part in the plan (`src/map/stationStyle.test.ts`);
+  starting a plan at the rider without ever asking (`src/ui/ride/useStartAtRider.test.tsx`); the ride screen's second tap
+  and undo (`src/ui/ride/RideMode.test.tsx`); the station list's search and filters (`src/ui/browse/StationList.test.tsx`);
+  when the install tip comes (`src/ui/layout/InstallTip.test.tsx`); the season message on Madison's real winter feed
+  (`src/lib/season.test.ts`, `src/ui/browse/ServiceNotice.test.tsx`). Panning, dragging and camera moves need a browser.
 - Native apps (§12): CORS for the apps' two origins only, preflights and errors included, and the link files
   (`worker/worker.test.ts`); telling the app from a browser tab (`src/ui/platform.test.ts`); the location plugin
   and its errors (`src/location/geoSource.test.ts`); the timer alerts the apps schedule
@@ -695,14 +774,16 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   (`src/routing/via.test.ts`), `/api/loop` validation (`worker/worker.test.ts`), the plan in the ride store with a
   captured loop route (`valhalla/route_bicycle_loop.json`).
 - Ride history: periods across DST and month/year ends, review numbers and personas, which review to offer, ride
-  ends, record validation (`src/history/review.test.ts`); the recorder's decisions (`src/history/recorder.test.ts`).
+  ends, record validation (`src/history/review.test.ts`); the recorder's decisions (`src/history/recorder.test.ts`);
+  fitting recorded routes into a picture (`src/history/routeArt.test.ts`).
 - Strava: the endpoints with a fake upstream (token exchange with the secret, 401 → `unauthorized`, the GPX and note,
   refusals, upload states, revoke) and the GPX timing (`worker/strava.test.ts`); the OAuth state check and callback
   parsing (`src/history/strava.test.ts`).
 - E2E (Playwright, phone + desktop, network-free with inline `/api/*` mocks): launch screen (slow and
   failing feed), install tip, default city + City setting, shared ride link with a busy route server, plan saved
-  across a reload until the last link is opened, station card Directions/Share, Nearest open dock, offline
-  banner, Prefer e-bikes + clearing recents, the first-ride pass question and the path-details retry, the
+  across a reload until the last link is opened, station card Directions/Share, Nearest dock, offline
+  banner, Prefer e-bikes + clearing recents, mid-ride lock and the second tap on *End ride*, search growing the sheet, a
+  phone held sideways, the closed-for-the-season message, the first-ride pass question and the path-details retry, the
   alerts help on Android and iPhone (and the planner's iPhone hint), the `/analytics` dashboard, and that
   the app has no link to it; Just ride (round trip, one way, back to a destination), Your rides with a review story,
   and sending a ride to Strava.
@@ -787,7 +868,7 @@ few Capacitor plugins where the web view falls short.
   the alerts guide (`alertsGuide.ts`) says `native` once allowed. Android: since Android 14 exact alarms ("Alarms
   & reminders") are off by default, and an inexact alarm may fire long after its time (the emulator gave the
   25-minute warning a window of +18 min). The plugin would open that settings screen by itself when scheduling;
-  the app instead schedules inexact alarms and the ride card offers "Allow alarms & reminders" (`exactAlarms`),
+  the app instead schedules inexact alarms and the ride screen offers "Allow alarms & reminders" (`exactAlarms`),
   then schedules them again as exact. Android shows them on the high-importance channel `ride-alerts` (named in
   the rider's language; Android 7 has no channels, and the plugin's refusal to make one is ignored) with the
   white bike `ic_stat_bike`.
@@ -805,8 +886,9 @@ few Capacitor plugins where the web view falls short.
   level at a time like the panels' own Back and Close buttons (About → Settings → map; a station's card, a pin,
   the planner or the list → map); on the map it sends the app to the background (`App.minimizeApp`).
 - **Sharing**: the web views can't download. iOS's has Web Share (the share sheet, files included); Android's has
-  none, so links go through the phone's share sheet and the GPX file is written to the app's cache folder and
-  offered there (`src/native/share.ts`). Closing the sheet without choosing an app starts nothing, as on the web.
+  none, so links go through the phone's share sheet and the GPX file and a review's picture are written to the app's
+  cache folder and offered there (`src/native/share.ts`). Closing the sheet without choosing an app starts nothing, as on
+  the web. Saving that picture from iOS's share sheet needs a purpose string (`NSPhotoLibraryAddUsageDescription`).
 - **BCycle button**: only Chrome can open the intent:// link that launches BCycle on Android (the app's web view
   hands it to the system, which drops it), so the Android app opens BCycle's Play Store page, which shows "Open"
   when it is installed — as the iPhone button does with the App Store.

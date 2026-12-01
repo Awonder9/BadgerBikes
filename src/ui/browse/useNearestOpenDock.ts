@@ -1,4 +1,4 @@
-// "Nearest open dock" — where can I return this bike right now? — and "Nearest bike" — where can I pick one
+// "Nearest dock" — where can I return this bike right now? — and "Nearest bike" — where can I pick one
 // up? From the rider's position: the closest dock with room (or bikes) for the party, shown on the matching
 // map view with its card open (walking directions are one tap away).
 import { useState } from 'react'

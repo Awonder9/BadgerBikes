@@ -6,33 +6,39 @@ Live BCycle bike and dock availability on a map, plus ride planning that hands n
 Works in every BCycle city: the first visit picks the city nearest you (from your approximate network
 location — no location prompt; Madison if none is near), and Settings → City switches it.
 
+Each dock on the map is a ring that fills with its bikes (or open docks): teal, amber when only a few are left, a
+broken red ring with a 0 when there are none, a cross when it is out of service. Bike paths are drawn on the map. While
+you plan a ride, the marker where it starts counts bikes and the ones where you dock count open docks.
+
 ## How a ride works
 
-1. **Start anywhere** — *Start from my location*, search a place or dock, or tap a dock on the map. From
-   a place, the app picks the best dock to walk to (nearby docks with bikes, ranked by walking time plus the
-   ride toward your destination) and lists a couple of alternatives. The dock card shows its e-bike /
-   classic mix. Already riding? *I'm already on a bike* asks when you unlocked it, then plans from where you
-   are with the ride timer running from then.
-2. **Pick where you're going** — any place or a dock, or a one-tap chip for a saved or recent place.
+1. **Pick where you're going** — any place or a dock, or a one-tap chip for a saved or recent place.
    Going to several places? *Add a stop* (up to 10): each leg is its own ride — dock near a stop, then pick up
    a bike there for the next leg. The planner shows one leg at a time (*Leg 2 of 3*); tap a stop to plan its
    leg, reorder or remove stops. After a leg's last Google Maps link (or arriving), the app asks whether the leg
    is done and whether you docked: *Finish leg* drops it and plans the next one — after docking with the ride
    timer stopped, or on the same bike with the timer still running. *Share*
    sends the whole trip, opening on the leg you're looking at.
-3. **Choose a route** — two options side by side, each with time, distance and the waypoints it sends
+2. **Start anywhere** — the plan starts where you are when location is already allowed and a dock is near; otherwise
+   *Start from my location*, search a place or dock, or tap a dock on the map. From
+   a place, the app picks the best dock to walk to (nearby docks with bikes, ranked by walking time plus the
+   ride toward your destination) and lists a couple of alternatives. The start shows the dock's e-bike /
+   classic mix. Already riding? *I'm already on a bike* asks when you unlocked it, then plans from where you
+   are with the ride timer running from then.
+3. **Choose a route** — first the **whole trip**: how long, when you'd arrive (walk → ride → walk, to scale) and where you
+   dock, with its open docks. Then two options side by side, each with time, distance and the extra taps it costs you in
    Google Maps: *Direct* (the default: Google Maps picks the streets between your docks, so the line is a
-   preview and there are no waypoints) and *Bike-friendly* (as few cars as possible; Google Maps is held to
-   its trails and paths with a waypoint on each). When the two are the same path, the card says so. Below them: the **whole trip** (walk → ride → walk),
-   **walking straight there** for comparison, and the chosen route's **path breakdown** (bike path,
+   preview and there are no extra taps) and *Bike-friendly* (as few cars as possible; Google Maps is held to
+   its trails and paths with a waypoint on each). When the two are the same path, the card says so. Further down:
+   **walking straight there** for comparison, and the chosen route's **path details** (bike path,
    shared-use path, bike lane, shared lane, quiet street, road with traffic) and **elevation** (▲ climb ·
    ▼ descent with a small profile). On the map, the chosen route is colored by type of road in the same
-   colors as the breakdown (greens = away from cars, blue/teal = bike lanes, amber = shared lane, gray =
-   quiet street, red = road with traffic).
-4. **Stops** — *Optimized stops* are preselected: the fewest docks that keep every ride between docks
+   colors (greens = away from cars, blues = bike lanes, amber = shared lane, gray =
+   quiet street, red = road with traffic). *Edit* changes where you're going or start.
+4. **Where you'll dock** — preselected: the fewest docks that keep every ride between docks
    under your max ride time (Settings → *Max ride between docks*: 25 min by default, up to 60, or
-   Unlimited), ending at the dock closest to your destination. Other docks on the route line are listed
-   as *Optional stops* you can check. Timing uses the chosen route's own pace, so it matches the route
+   Unlimited), ending at the dock closest to your destination. *More docks on the way* can be
+   checked too. Timing uses the chosen route's own pace, so it matches the route
    cards.
 5. **Open in Google Maps** — bicycling directions through your chosen docks, plus a walking link to the
    destination. A Maps link can't carry the route line, so Google plans its own path between points, and
@@ -40,12 +46,13 @@ location — no location prompt; Madison if none is near), and Settings → City
    on a side street makes Google loop around the block). *Direct* sends nothing else; *Bike-friendly* adds
    one point on each trail/path section so Google doesn't swap it for a parallel road. Google's mobile app
    takes 3 stops per link, so a ride with more is split into parts that end at a dock when possible.
+   The links stay at the bottom of the planner, numbered in the order you use them.
    **Or use Komoot / OsmAnd** — *Exact route for Komoot / OsmAnd* saves the ride as one GPX file. Those
    apps follow the exact line turn by turn: no 3-stop limit, no parts, no detours.
-6. **Ride** — after you open a part, the app tracks which parts you've opened ("Next: Part 2 → dock"),
-   times the ride against your pass (it asks which pass you have on your first ride), and watches your end
-   dock (with nearby docks if it fills up). Docked somewhere else on the way and took a bike again? *Docked along
-   the way* restarts the timer (with undo) and keeps the rest of the plan. With alerts on, "ride time almost up" and "end dock full" reach
+6. **Ride** — after you open a link, the planner becomes the ride screen: the time left on your pass in a large ring (it
+   asks which pass you have on your first ride), your end dock's open docks (with nearby docks if it fills up), the next
+   link, and *Nearest dock*. *Full plan* shows the plan again. Docked somewhere else on the way and took a bike again?
+   *I re-docked* restarts the timer (with undo) and keeps the rest of the plan. *End ride* asks for a second tap. With alerts on, "ride time almost up" and "end dock full" reach
    you even while Google Maps is in front (on iPhone, once the app is on your Home Screen — the how-to can be
    hidden from the planner with ✕ and stays in Settings; in the iOS and Android
    apps, "ride time almost up" does and the end dock is checked while the app is open). The plan is
@@ -53,15 +60,16 @@ location — no location prompt; Madison if none is near), and Settings → City
    back from Google Maps finds it intact. When you start from a place, the timer waits until you tap
    *I've unlocked a bike*. *Share* sends a link to the same ride.
 
-**Just ride** — no destination in mind? Under *Where to?*, *Just ride* plans a ride of the length you pick
+**Just ride** — no destination in mind? *Just ride* (on the home panel, or under *Where to?*) plans a ride of the length you pick
 (15–90 min; your pass's included time by default), **back at the start dock** or **ending at another dock** with
 space. It follows bike trails and passes scenic places — lakeshores, parks, viewpoints — from OpenStreetMap, and
 lists what you'll pass. *Try another ride* picks a different one. It's then an ordinary plan: docks along the way,
 Google Maps (held to the ride's shape with waypoints) or the Komoot/OsmAnd file.
 
-**Your rides** — every ride you start from a plan is saved on your device (home panel, or Settings → *Your rides &
-reviews*), with **weekly, monthly and yearly reviews** played as story cards: distance and time, your go-to dock and
-route, how much was on trails, your longest ride, riding habits and streaks, CO₂ saved, and your rider "persona".
+**Your rides** — every ride you start from a plan is saved on your device (*Your rides* on the home panel, or Settings → *Your rides &
+reviews*), with **weekly, monthly and yearly reviews** played as story cards: everywhere you rode in one drawing, distance
+and time, your go-to docks and route, how much was on trails, your longest ride, riding habits and streaks, CO₂ saved, and
+your rider "persona" — and a picture of it all to share.
 The home panel offers last week's review early in a week, last month's early in a month, and the year's in December
 and January. The app can't record GPS while Google Maps is in front, so a ride is the route as planned, timed from
 the ride timer to when you end it in the app (or the route's riding time, marked "~", when it never saw you dock —
@@ -71,12 +79,17 @@ you can correct it). You can turn recording off (*Record my rides*), delete a ri
 activity, named and marked as a commute if you like. Its map is the route as planned, with times spread over the
 ride, and its description says so: it isn't a recorded GPS track.
 
-Also: **Nearest open dock** (where can I return this bike?) finds the closest dock with room from your
-location; each station card has walking **Directions**, **Share** and **Street View** (what the dock looks like
-from the street); **Prefer e-bikes** (in cities with both kinds) makes the map count e-bikes; the home panel and
+Also: the home panel lists the docks nearest you; **Nearest bike** and **Nearest dock** (where can I return this bike?)
+open the closest one from your location; *All stations* can be searched and filtered; each station card has
+**Walk** (directions), **Street** (what the dock looks like
+from the street), **Notify** (when a bike or dock frees up) and **Share**; **Prefer e-bikes** (in cities with both kinds) makes the map count e-bikes; the home panel and
 the planner show the city's **weather** (temperature, wind and gusts, sunrise and sunset); a multi-stop trip
 keeps its finished legs on the map in violet and keeps your route option from leg to leg; and an offline banner
 says when the counts can't update. Follow the app on Instagram: [@badgerbikes.app](https://www.instagram.com/badgerbikes.app/).
+
+When BCycle closes for the season (Madison: from sometime in December until sometime in March) and no station is
+available, the app says so instead of offering to plan a ride. It reads that from the live data, so it ends by itself
+when stations reopen (`SEASON` in `src/config.ts` lists the cities known to close for winter).
 
 If the free routing server is busy, the app says so and asks you to try again in a few seconds.
 Saved places, recents, the current ride and your ride history live in the browser on that device only (a ride

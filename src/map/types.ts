@@ -57,7 +57,11 @@ export const LAYER_IDS = {
   routeBike: 'bc-route-bike',
   routeKinds: 'bc-route-kinds',
   endpoints: 'bc-endpoints',
-  endpointLabels: 'bc-endpoint-labels',
+  endpointPins: 'bc-endpoint-pins',
+  /** The base map's own additions (src/map/baseMap.ts). */
+  green: 'bc-green',
+  park: 'bc-park',
+  bikePaths: 'bc-bike-paths',
   savedPlaces: 'bc-saved-places',
   userAccuracy: 'bc-user-accuracy',
   userHeading: 'bc-user-heading',
@@ -80,6 +84,6 @@ export interface StationFeatureProps {
   ebikeState: AvailabilityState
   dockState: AvailabilityState
   starred: boolean
-  /** Role in the current plan, or '' (drives highlight rings). */
+  /** Role in the current plan, or '' (drives highlight rings, and whether the marker counts bikes or docks). */
   planRole: 'pickup' | 'dropoff' | 'backup' | ''
 }

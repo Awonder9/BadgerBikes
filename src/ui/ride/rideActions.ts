@@ -4,10 +4,7 @@ import { useAppStore } from '../../store/appStore'
 import type { LngLat, Place } from '../../types'
 
 function openRide() {
-  const app = useAppStore.getState()
-  app.setPanel('ride')
-  // Grow a peeking sheet so the planner is visible, but never shrink one the rider made full.
-  if (app.sheet === 'peek') app.setSheet('half')
+  useAppStore.getState().setPanel('ride')
 }
 
 /**

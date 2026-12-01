@@ -12,7 +12,7 @@ import { useAppStore } from '../../store/appStore'
 import { isTrip, useTripStore } from '../../ride/tripStore'
 import type { Place } from '../../types'
 import { SearchBox } from '../browse/SearchBox'
-import { Button, IconButton } from '../primitives/Button'
+import { Button, IconButton, TextButton } from '../primitives/Button'
 import { Icon } from '../primitives/Icon'
 import { useRideLines } from './useRideLines'
 import { useRidePlan } from './useRidePlan'
@@ -31,7 +31,7 @@ export function LegIndicator() {
   const { active, leg, stops } = useTripView()
   const { t } = useI18n()
   if (!active) return null
-  return <p className="text-sm font-semibold text-brand-700 dark:text-brand-300">{t.legOf(leg + 1, stops.length)}</p>
+  return <p className="text-sm font-semibold text-accent">{t.legOf(leg + 1, stops.length)}</p>
 }
 
 /**
@@ -72,7 +72,7 @@ function LegComplete({ leg, stop }: { leg: number; stop: Place }) {
     setDocked(false)
   }
   return (
-    <section aria-label={t.legDoneQuestion(leg + 1, stop.name)} className="space-y-2 rounded-xl bg-brand-50 p-3 dark:bg-brand-900">
+    <section aria-label={t.legDoneQuestion(leg + 1, stop.name)} className="space-y-2 rounded-2xl bg-tint p-4">
       <p className="font-semibold">{t.legDoneQuestion(leg + 1, stop.name)}</p>
       {timerRunning && (
         <>
@@ -80,7 +80,7 @@ function LegComplete({ leg, stop }: { leg: number; stop: Place }) {
             <input type="checkbox" className="h-5 w-5 shrink-0" checked={docked} onChange={(e) => setDocked(e.target.checked)} />
             <span className="font-medium">{t.dockedBike}</span>
           </label>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{docked ? t.dockedHelp(stop.name) : t.keptBikeHelp}</p>
+          <p className="text-sm text-muted">{docked ? t.dockedHelp(stop.name) : t.keptBikeHelp}</p>
         </>
       )}
       <Button block icon="check" onClick={finish}>
@@ -90,34 +90,47 @@ function LegComplete({ leg, stop }: { leg: number; stop: Place }) {
   )
 }
 
-/** Under "Where to?": the stops of the trip and "Add a stop". */
-export function TripStops() {
-  const { active, stops, leg, finishedLeg, ride, locked } = useTripView()
+/** "Add a stop": the destination becomes leg 1's end, and the place chosen here the next one's. */
+export function AddStop() {
+  const full = useTripStore((s) => s.stops.length >= RIDE.maxTripStops)
   const [adding, setAdding] = useState(false)
   const { t } = useI18n()
-  if (!ride.destination) return null
-  const add = (p: Place) => {
-    useTripStore.getState().addStop(p)
-    setAdding(false)
-  }
-  const full = stops.length >= RIDE.maxTripStops
-  const adder = adding ? (
-    <SearchBox key="add-stop" label={t.nextStopLabel} placeholder={t.nextStopPlaceholder} autoFocus onSelect={add} onCancel={() => setAdding(false)} />
-  ) : (
-    !full && (
-      <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm font-medium text-brand-700 dark:text-brand-300" onClick={() => setAdding(true)}>
-        <Icon name="plus" size={18} /> {t.addStop}
-      </button>
+  if (full) return null
+  if (!adding)
+    return (
+      <TextButton icon="plus" onClick={() => setAdding(true)}>
+        {t.addStop}
+      </TextButton>
     )
+  return (
+    <div className="w-full px-2">
+      <SearchBox
+        key="add-stop"
+        label={t.nextStopLabel}
+        placeholder={t.nextStopPlaceholder}
+        autoFocus
+        onSelect={(p) => {
+          useTripStore.getState().addStop(p)
+          setAdding(false)
+        }}
+        onCancel={() => setAdding(false)}
+      />
+    </div>
   )
-  if (!active) return <div>{adder}</div>
+}
+
+/** The stops of a trip, and the leg on screen. */
+export function TripStops() {
+  const { active, stops, leg, finishedLeg, locked } = useTripView()
+  const { t } = useI18n()
+  if (!active) return null
   return (
     <section aria-label={t.tripStops} className="space-y-2">
       <div>
-        <p className="text-sm font-medium text-slate-500">{t.tripStops}</p>
-        <p className="text-xs text-slate-500">{t.tripHelp}</p>
+        <h3 className="text-base font-semibold">{t.tripStops}</h3>
+        <p className="text-sm text-muted">{t.tripHelp}</p>
       </div>
-      <ol className="divide-y divide-slate-200 rounded-xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
+      <ol className="divide-y divide-line overflow-hidden rounded-2xl bg-card">
         {stops.map((s, i) => {
           const shown = i === leg
           const done = i <= finishedLeg
@@ -126,41 +139,36 @@ export function TripStops() {
           const keepRemove = locked && (i === leg || i === leg - 1)
           const keepMove = locked && i >= leg - 1 && i <= leg + 1
           return (
-            <li key={`${i}:${s.coord.join(',')}`} className={`flex items-center gap-1 px-2 ${shown ? 'bg-brand-50 dark:bg-brand-900' : ''}`}>
+            <li key={`${i}:${s.coord.join(',')}`} className={`flex items-center pl-3.5 pr-1 ${shown ? 'bg-tint' : ''}`}>
               <button
                 type="button"
                 disabled={shown || locked}
                 aria-current={shown ? 'step' : undefined}
                 aria-label={shown ? undefined : t.planLeg(i + 1, s.name)}
                 onClick={() => useTripStore.getState().goToLeg(i)}
-                className="flex min-h-14 min-w-0 flex-1 items-center gap-2 py-1 text-left disabled:cursor-default"
+                className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1 text-left disabled:cursor-default"
               >
-                <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${done ? 'bg-brand-700 text-white' : shown ? 'bg-brand-700 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100'}`}
-                  aria-hidden
-                >
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${done || shown ? 'bg-brand-700 text-white' : 'bg-field-press text-ink'}`} aria-hidden>
                   {done ? <Icon name="check" size={16} /> : i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{s.name}</span>
-                  <span className="block truncate text-xs text-slate-500">
+                  <span className="block truncate text-sm text-muted">
                     {t.legOf(i + 1, stops.length)} · {t.legRoute(from, s.name)}
                   </span>
                 </span>
-                {shown ? (
-                  <span className="shrink-0 rounded-full bg-brand-700 px-2 py-0.5 text-xs font-semibold text-white">{t.legShown}</span>
-                ) : (
-                  done && <span className="shrink-0 text-xs text-slate-500">{t.legDone}</span>
-                )}
+                {shown ? <span className="shrink-0 rounded-full bg-brand-700 px-2 py-0.5 text-xs font-semibold text-white">{t.legShown}</span> : done && <span className="shrink-0 text-sm text-muted">{t.legDone}</span>}
               </button>
-              {i > 0 && <IconButton icon="chevronUp" label={t.moveStopUp(s.name)} variant="ghost" disabled={keepMove} onClick={() => useTripStore.getState().moveStopUp(i)} />}
-              <IconButton icon="close" label={t.removeStop(s.name)} variant="ghost" disabled={keepRemove} onClick={() => useTripStore.getState().removeStop(i)} />
+              {i > 0 && <IconButton icon="chevronUp" label={t.moveStopUp(s.name)} disabled={keepMove} onClick={() => useTripStore.getState().moveStopUp(i)} />}
+              <IconButton icon="close" label={t.removeStop(s.name)} disabled={keepRemove} onClick={() => useTripStore.getState().removeStop(i)} />
             </li>
           )
         })}
       </ol>
-      {locked && <p className="text-xs text-slate-500">{t.stopsLockedMidRide}</p>}
-      {adder}
+      {locked && <p className="text-sm text-muted">{t.stopsLockedMidRide}</p>}
+      <div className="-mx-2">
+        <AddStop />
+      </div>
     </section>
   )
 }

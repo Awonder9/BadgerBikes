@@ -6,6 +6,7 @@ import { useNow, useStationsSnapshot } from '../../data/hooks'
 import { getSystem } from '../../data/systems'
 import { useAppStore } from '../../store/appStore'
 import { useI18n } from '../../i18n/useT'
+import { winterBreak } from '../../lib/season'
 import { Icon } from '../primitives/Icon'
 
 /** After this long the screen adds a "still working" line. */
@@ -41,7 +42,7 @@ export function LoadingScreen() {
       aria-hidden={hide}
     >
       <div className="grid h-24 w-24 place-items-center rounded-full bg-white/10 ring-1 ring-white/20">
-        <Icon name="bike" size={52} className={failed ? '' : 'motion-safe:animate-pulse'} />
+        <Icon name="logo" size={52} className={failed ? '' : 'motion-safe:animate-pulse'} />
       </div>
       <div className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight">{APP.name}</h1>
@@ -60,7 +61,9 @@ export function LoadingScreen() {
       ) : (
         <div role="alert" className="w-full max-w-xs space-y-3">
           <p className="text-lg font-semibold">{msg.couldntReach}</p>
-          <p className="text-sm text-white/80">{msg.checkConnection}</p>
+          <p className="text-sm text-white/85">{msg.checkConnection}</p>
+          {/* A feed that is simply gone may be a service that closed for winter. */}
+          {winterBreak(systemId, now, getSystem(systemId)?.timezone) && <p className="text-sm text-white/85">{msg.closedWinterNoData}</p>}
           <div className="flex gap-2">
             <button type="button" className="min-h-12 flex-1 rounded-xl bg-white font-semibold text-brand-800" onClick={refetch}>
               {msg.tryAgain}

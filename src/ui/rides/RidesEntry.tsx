@@ -9,11 +9,7 @@ import { useAppStore } from '../../store/appStore'
 import { Icon } from '../primitives/Icon'
 import { deviceTimeZone, periodLabel } from './labels'
 
-const open = () => {
-  const app = useAppStore.getState()
-  app.setPanel('rides')
-  if (app.sheet === 'peek') app.setSheet('half')
-}
+const open = () => useAppStore.getState().setPanel('rides')
 
 export function RidesEntry() {
   const { rides, seen } = useHistoryStore(useShallow((s) => ({ rides: s.rides, seen: s.seenReviews })))
@@ -23,7 +19,7 @@ export function RidesEntry() {
   const offer = useMemo(() => reviewToOffer(rides, nowMs, deviceTimeZone(), seen), [rides, nowMs, seen])
   if (offer)
     return (
-      <button type="button" onClick={open} className="flex min-h-14 w-full items-center gap-3 rounded-xl bg-gradient-to-r from-brand-700 to-emerald-600 px-3 py-2 text-left text-white shadow-sm">
+      <button type="button" onClick={open} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-brand-700 to-brand-900 px-4 py-2 text-left text-white transition duration-150 active:scale-[0.98]">
         <Icon name="sparkle" size={24} className="shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{t.rides.reviewReady(t.rides.periodKind[offer.kind])}</span>
@@ -34,7 +30,7 @@ export function RidesEntry() {
     )
   if (!rides.some((r) => r.endedAtMs !== null)) return null
   return (
-    <button type="button" onClick={open} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm font-medium text-brand-700 hover:bg-slate-100 dark:text-brand-300 dark:hover:bg-slate-800">
+    <button type="button" onClick={open} className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 text-left text-sm font-medium text-accent transition-colors active:bg-field">
       <Icon name="history" size={18} className="shrink-0" />
       <span className="flex-1">{t.rides.title}</span>
       <Icon name="chevronRight" size={18} className="shrink-0" />

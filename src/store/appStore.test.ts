@@ -83,6 +83,27 @@ describe('useAppStore actions', () => {
     expect(names).not.toContain('F0')
   })
 
+  it('opens each panel at its own sheet size, and leaves the open one at the size the rider gave it', () => {
+    const { setPanel, setSheet, selectStation, dropPin } = useAppStore.getState()
+    const sheet = () => useAppStore.getState().sheet
+    setPanel('settings')
+    expect(sheet()).toBe('full')
+    setPanel('browse')
+    expect(sheet()).toBe('peek')
+    setPanel('ride')
+    expect(sheet()).toBe('half')
+    setSheet('full')
+    setPanel('ride') // already open (say, a dock's "Ride here" while planning)
+    expect(sheet()).toBe('full')
+    selectStation('a')
+    expect(sheet()).toBe('peek')
+    setSheet('half')
+    selectStation('b') // another dock tapped: the card stays as tall as it was pulled
+    expect(sheet()).toBe('half')
+    dropPin([-89.4, 43.07])
+    expect(sheet()).toBe('peek')
+  })
+
   it('validates settings updates', () => {
     useAppStore.getState().updateSettings({ partySize: 0 })
     expect(useAppStore.getState().settings.partySize).toBe(1)

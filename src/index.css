@@ -7,7 +7,11 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  /* Brand (teal) */
+  /* The smallest text is 13 px: it is read outdoors, at arm's length. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+
+  /* Brand (teal): the app's one green. Also "available" and Just ride; other greens belong to bike paths only. */
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
   --color-brand-200: #99f6e4;
@@ -19,36 +23,99 @@
   --color-brand-800: #115e59;
   --color-brand-900: #134e4a;
 
-  /* Availability states (also used by map layer expressions — keep in sync with src/map/colors.ts).
-     Never rely on hue alone: pair with shape (ring/✕) and the count label. */
-  --color-avail-ok: #15803d;
-  --color-avail-low: #b45309;
-  --color-avail-none: #b91c1c;
-  --color-avail-unavailable: #6b7280;
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-panel-in: panel-in 220ms var(--ease-sheet);
+  --animate-count-in: count-in 420ms ease-out;
+}
 
-  /* Route legs */
-  --color-route-walk: #475569;
-  --color-route-bike: #0f766e;
-
-  /* Ride clock */
-  --color-clock-warn: #b45309;
-  --color-clock-over: #b91c1c;
+/* Colors by role, so both themes are set in one place. Components use these, not slate/amber/red shades. */
+@theme inline {
+  /* Surfaces: the panel itself, floating controls, quiet cards, inputs and chips (and those pressed). */
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-card: var(--c-card);
+  --color-field: var(--c-field);
+  --color-field-press: var(--c-field-press);
+  /* Hairlines, and outlines that mark a control. */
+  --color-line: var(--c-line);
+  --color-edge: var(--c-edge);
+  /* Text: main, secondary, and links or selected things. */
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-accent: var(--c-accent);
+  /* Brand-tinted areas. */
+  --color-tint: var(--c-tint);
+  --color-tint-press: var(--c-tint-press);
+  --color-on-tint: var(--c-on-tint);
+  /* Caution and trouble: text, and the area behind it. */
+  --color-warn: var(--c-warn);
+  --color-warn-bg: var(--c-warn-bg);
+  --color-danger: var(--c-danger);
+  --color-danger-bg: var(--c-danger-bg);
 }
 
 @layer base {
+  :root {
+    /* The notch's height, for scripts (BottomSheet.tsx). */
+    --sat: env(safe-area-inset-top, 0px);
+    color-scheme: light;
+    accent-color: var(--color-brand-700);
+    --c-surface: #ffffff;
+    --c-raised: #ffffff;
+    --c-card: #f8fafc;
+    --c-field: #f1f5f9;
+    --c-field-press: #e2e8f0;
+    --c-line: #e2e8f0;
+    --c-edge: #cbd5e1;
+    --c-ink: #0f172a;
+    --c-muted: #54627a;
+    --c-accent: #0f766e;
+    --c-tint: #f0fdfa;
+    --c-tint-press: #ccfbf1;
+    --c-on-tint: #115e59;
+    --c-warn: #92400e;
+    --c-warn-bg: #fffbeb;
+    --c-danger: #b91c1c;
+    --c-danger-bg: #fef2f2;
+  }
+  .dark {
+    color-scheme: dark;
+    accent-color: var(--color-brand-400);
+    --c-surface: #0a1120;
+    --c-raised: #121c2d;
+    --c-card: #121c2d;
+    --c-field: #1c2a3f;
+    --c-field-press: #29394f;
+    --c-line: #223148;
+    --c-edge: #3a4c66;
+    --c-ink: #f1f5f9;
+    --c-muted: #9fb0c6;
+    --c-accent: #5eead4;
+    --c-tint: #0f3b3a;
+    --c-tint-press: #14504d;
+    --c-on-tint: #ccfbf1;
+    --c-warn: #fcd34d;
+    --c-warn-bg: #2a1c05;
+    --c-danger: #fca5a5;
+    --c-danger-bg: #2f0f12;
+  }
   html,
   body,
   #root {
     height: 100%;
   }
   body {
-    @apply bg-white text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-surface text-ink antialiased;
     /* No pull-to-refresh / rubber-banding mid-ride. */
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
+  ::placeholder {
+    color: var(--c-muted);
+    opacity: 1;
+  }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-600;
+    @apply outline-2 outline-offset-2 outline-brand-600 dark:outline-brand-300;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -60,15 +127,37 @@
   }
 }
 
-/* MapLibre attribution: keep it (license requirement) but compact and theme-aware. */
+/* MapLibre's credit (required by the map's license): compact, theme-aware, and above the phone's sheet instead of
+   under it (AppShell sets --sheet to the sheet's height, and hides it where the sheet leaves no map to credit). */
 .maplibregl-ctrl-attrib {
   @apply text-[11px];
 }
+.maplibregl-ctrl-bottom-right {
+  bottom: var(--sheet, 0px);
+  display: var(--map-credit, block);
+}
 .dark .maplibregl-ctrl-attrib {
-  @apply bg-slate-900/80 text-slate-300;
+  @apply bg-[#121c2d]/85 text-slate-300;
 }
 .dark .maplibregl-ctrl-attrib a {
   @apply text-slate-200;
+}
+.dark .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+/* A panel taking over from another, and a live count that just changed. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes count-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(-0.2em);
+  }
 }
 
 /* Indeterminate progress bar on the launch screen. */
@@ -81,7 +170,8 @@
   }
 }
 
-/* Ride review story ("your year in rides"): the current card's progress bar, and each card fading in. */
+/* Ride review story ("your year in rides"): the current card's progress bar, each card fading in, and routes being
+   drawn. */
 @keyframes story-progress {
   from {
     width: 0;
@@ -105,6 +195,15 @@
 }
 .story-card {
   animation: story-card 450ms ease-out;
+}
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.draw-line {
+  stroke-dasharray: 1;
+  animation: draw-line 1400ms ease-out;
 }
 
 /* The page itself never scrolls sideways (only inner panels scroll, vertically). */

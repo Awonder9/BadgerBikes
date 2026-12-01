@@ -2,30 +2,33 @@
 // (this file imports only its types): it is most of the app's JavaScript, so it downloads in parallel with
 // the first station request instead of before it. Until it has loaded, the map API queues camera changes.
 import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent, Map as MlMap } from 'maplibre-gl'
-import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { BIKE_ROUTING, MAP } from '../config'
+import { BIKE_ROUTING, MAP, UI } from '../config'
 import { getSystem } from '../data/systems'
 import { useStationsSnapshot } from '../data/hooks'
 import { AppError } from '../lib/errors'
 import { fleetComposition } from '../lib/stationState'
 import { useAppStore } from '../store/appStore'
-import { useT } from '../i18n/useT'
+import { useI18n } from '../i18n/useT'
 import { useLocationStore } from '../location/locationStore'
-import type { BBox, LngLat, MapMode } from '../types'
+import type { BBox, LngLat } from '../types'
 import { endDockState, replacementDocks } from '../ride/rideProgress'
 import { useRideStore, rideActive } from '../ride/rideStore'
 import { useTripStore } from '../ride/tripStore'
 import { isDarkStyle, usePrefersDark } from '../ui/useMediaQuery'
 import { useRidePlan } from '../ui/ride/useRidePlan'
 import { useRideLines } from '../ui/ride/useRideLines'
-import { AVAILABILITY_COLORS, PATH_COLORS, ROUTE_COLORS, STAR_GOLD, USER_PUCK } from './colors'
+import { tuneBaseMap } from './baseMap'
+import { PATH_COLORS, pathColor, ROUTE_COLORS, STAR_GOLD, USER_PUCK } from './colors'
 import { markMapSettled } from './mapSettled'
 import { addSavedIcons, savedImageId } from './savedIcons'
+import { addStationIcons, pinImageId } from './stationIcons'
+import { stationDotColor, stationDotStroke, stationIcon, stationText, stationTextColor, type StationLook, type StationView } from './stationStyle'
 import { useRouteDetails } from '../data/routeDetails'
 import type { PathKind } from '../routing/details'
 import { buildEndpointFeatures, buildSavedPlaceFeatures, buildPastLegFeatures, buildPathKindFeatures, clipSegments, buildRouteFeatures, buildWalkFeatures, buildStationFeatures, buildUserFeatures, emptyCollection, rideRoles } from './features'
-import { LAYER_IDS as L, SOURCE_IDS as S, type MapViewProps, type Padding, type StationFeatureProps } from './types'
+import { LAYER_IDS as L, SOURCE_IDS as S, type MapViewProps, type Padding } from './types'
 
 // Starts downloading the map runtime as soon as the app starts. A failure is reported when the map is created.
 const runtime = import('./maplibre')
@@ -39,32 +42,22 @@ const ATTRIBUTION = [
   link('https://www.openstreetmap.org/fixthemap', 'Report a map problem'),
 ]
 
-/** What the station dots count: bikes, open docks, or — "Prefer e-bikes" in a mixed fleet — e-bikes only. */
-type StationView = MapMode | 'ebikes'
-const STATE_PROP: Record<StationView, keyof StationFeatureProps> = { bikes: 'bikeState', docks: 'dockState', ebikes: 'ebikeState' }
-
-function colorExpr(view: StationView) {
-  return ['match', ['get', STATE_PROP[view]], 'ok', AVAILABILITY_COLORS.ok, 'low', AVAILABILITY_COLORS.low, 'none', '#ffffff', AVAILABILITY_COLORS.unavailable] as never
-}
-function strokeExpr(view: StationView) {
-  return ['match', ['get', STATE_PROP[view]], 'none', AVAILABILITY_COLORS.none, '#ffffff'] as never
-}
-function labelExpr(view: StationView) {
-  // A station without a bike-type breakdown (ebikes −1) shows its total.
-  const count = view === 'ebikes' ? ['case', ['<', ['get', 'ebikes'], 0], ['get', 'bikes'], ['get', 'ebikes']] : ['get', view]
-  return ['case', ['==', ['get', STATE_PROP[view]], 'unavailable'], '✕', ['to-string', count]] as never
-}
-function labelColorExpr(view: StationView) {
-  return ['match', ['get', STATE_PROP[view]], 'none', AVAILABILITY_COLORS.none, '#ffffff'] as never
-}
-
 function pathColorExpr(dark: boolean) {
-  const entries = (Object.entries(PATH_COLORS) as Array<[PathKind, string]>).flatMap(([k, c]) => [k, dark && k === 'quietStreet' ? '#94a3b8' : c])
+  const entries = (Object.keys(PATH_COLORS) as PathKind[]).flatMap((k) => [k, pathColor(k, dark)])
   return ['match', ['get', 'kind'], ...entries, '#0f766e'] as never
 }
 
-function ensureLayers(map: MlMap, view: StationView, dark: boolean) {
+/** Marker sizes by zoom: the dock images (36 px) and what is drawn around them. */
+const ICON_SIZE = ['interpolate', ['linear'], ['zoom'], MAP.countZoom, 0.76, 14, 0.96, 16, 1.14] as never
+const atZoom = (far: number, near: number, close: number) => ['interpolate', ['linear'], ['zoom'], 10, far, MAP.countZoom, near, 16, close] as never
+
+/** Dots are seen only where the counts aren't. */
+const dotOpacity = (countsFrom: number) => (countsFrom > 0 ? ['step', ['zoom'], 1, countsFrom, 0] : 0) as never
+
+function ensureLayers(map: MlMap, look: StationLook) {
+  const { dark } = look
   const rc = dark ? ROUTE_COLORS.dark : ROUTE_COLORS.light
+  tuneBaseMap(map, dark)
   if (!map.getSource(S.route)) map.addSource(S.route, { type: 'geojson', data: emptyCollection() })
   if (!map.getSource(S.stations)) map.addSource(S.stations, { type: 'geojson', data: emptyCollection(), promoteId: 'id' })
   if (!map.getSource(S.routeKinds)) map.addSource(S.routeKinds, { type: 'geojson', data: emptyCollection() })
@@ -72,10 +65,11 @@ function ensureLayers(map: MlMap, view: StationView, dark: boolean) {
   if (!map.getSource(S.user)) map.addSource(S.user, { type: 'geojson', data: emptyCollection() })
   if (!map.getSource(S.saved)) map.addSource(S.saved, { type: 'geojson', data: emptyCollection() })
   addSavedIcons(map)
+  addStationIcons(map, dark)
   if (!map.getLayer(L.routeBikeCasing))
-    map.addLayer({ id: L.routeBikeCasing, type: 'line', source: S.route, filter: ['==', ['get', 'mode'], 'bike'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rc.bikeCasing, 'line-width': ['case', ['==', ['get', 'light'], 1], 6, ['==', ['get', 'past'], 1], 7, 9] } })
+    map.addLayer({ id: L.routeBikeCasing, type: 'line', source: S.route, filter: ['==', ['get', 'mode'], 'bike'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rc.bikeCasing, 'line-width': ['case', ['==', ['get', 'light'], 1], 8, ['==', ['get', 'past'], 1], 7, 10] } })
   if (!map.getLayer(L.routeBike))
-    map.addLayer({ id: L.routeBike, type: 'line', source: S.route, filter: ['==', ['get', 'mode'], 'bike'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'past'], 1], rc.past, rc.bike], 'line-width': ['case', ['==', ['get', 'light'], 1], 3.5, ['==', ['get', 'past'], 1], 4.5, 6], 'line-opacity': ['case', ['==', ['get', 'done'], 1], 0.35, ['==', ['get', 'light'], 1], 0.7, ['==', ['get', 'past'], 1], 0.85, 1] } })
+    map.addLayer({ id: L.routeBike, type: 'line', source: S.route, filter: ['==', ['get', 'mode'], 'bike'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'past'], 1], rc.past, rc.bike], 'line-width': ['case', ['==', ['get', 'light'], 1], 3.5, ['==', ['get', 'past'], 1], 4.5, 6], 'line-opacity': ['case', ['==', ['get', 'done'], 1], 0.45, ['==', ['get', 'light'], 1], 0.7, ['==', ['get', 'past'], 1], 0.85, 1] } })
   // The chosen route colored by kind of way (bike path, lane, shared lane, quiet street, busy road…), drawn
   // over the plain line once its details have loaded.
   if (!map.getLayer(L.routeKinds))
@@ -84,19 +78,55 @@ function ensureLayers(map: MlMap, view: StationView, dark: boolean) {
   if (!map.getLayer(L.routeWalk))
     map.addLayer({ id: L.routeWalk, type: 'line', source: S.route, filter: ['==', ['get', 'mode'], 'walk'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rc.walk, 'line-width': 4, 'line-dasharray': [0.1, 2], 'line-opacity': ['case', ['==', ['get', 'done'], 1], 0.35, 1] } })
   if (!map.getLayer(L.stationSelected))
-    map.addLayer({ id: L.stationSelected, type: 'circle', source: S.stations, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 9, 15, 20], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 4, ['!=', ['get', 'planRole'], ''], 3, 0], 'circle-stroke-color': ['case', ['==', ['get', 'planRole'], 'backup'], '#94a3b8', '#2563eb'] } })
-  // Starred docks: a gold ring just outside the station circle.
+    map.addLayer({ id: L.stationSelected, type: 'circle', source: S.stations, paint: { 'circle-radius': atZoom(8, 15, 21), 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': ['case', ['boolean', ['feature-state', 'selected'], false], 4, ['!=', ['get', 'planRole'], ''], 3, 0], 'circle-stroke-color': ['case', ['==', ['get', 'planRole'], 'backup'], '#94a3b8', '#2563eb'] } })
+  // Starred docks: a gold ring just outside the marker.
   if (!map.getLayer(L.stationStarred))
-    map.addLayer({ id: L.stationStarred, type: 'circle', source: S.stations, filter: STARRED_FILTER, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 13, 11, 16, 17.5], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': STAR_GOLD, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 3.5] } })
+    map.addLayer({ id: L.stationStarred, type: 'circle', source: S.stations, filter: STARRED_FILTER, paint: { 'circle-radius': atZoom(6, 13, 18.5), 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': STAR_GOLD, 'circle-stroke-width': atZoom(2, 2.5, 3.5) } })
+  // Zoomed out, docks are dots; from MAP.countZoom on they are rings with their counts (the dots stay underneath,
+  // unseen, as what a tap hits).
   if (!map.getLayer(L.stationCircle))
-    map.addLayer({ id: L.stationCircle, type: 'circle', source: S.stations, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 13, 8, 16, 14], 'circle-color': colorExpr(view), 'circle-stroke-color': strokeExpr(view), 'circle-stroke-width': 2 } })
+    map.addLayer({
+      id: L.stationCircle,
+      type: 'circle',
+      source: S.stations,
+      paint: {
+        'circle-radius': atZoom(4, 7, 14),
+        'circle-color': stationDotColor(look) as never,
+        'circle-stroke-color': stationDotStroke(look) as never,
+        'circle-stroke-width': 1.5,
+        'circle-opacity': dotOpacity(MAP.countZoom),
+        'circle-stroke-opacity': dotOpacity(MAP.countZoom),
+      },
+    })
   if (!map.getLayer(L.stationCount))
-    map.addLayer({ id: L.stationCount, type: 'symbol', source: S.stations, minzoom: 12.5, layout: { 'text-field': labelExpr(view), 'text-font': [...MAP.labelFont], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 16, 14], 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': labelColorExpr(view) } })
+    map.addLayer({
+      id: L.stationCount,
+      type: 'symbol',
+      source: S.stations,
+      minzoom: MAP.countZoom,
+      layout: {
+        'icon-image': stationIcon(look) as never,
+        'icon-size': ICON_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': stationText(look) as never,
+        'text-font': [...MAP.labelFont],
+        'text-size': ['interpolate', ['linear'], ['zoom'], MAP.countZoom, 11, 14, 13, 16, 16],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+        // The plan's own docks over the others, then those with the most to offer.
+        'symbol-sort-key': ['+', ['case', ['==', ['get', 'planRole'], ''], 0, 1000], ['get', 'bikes']],
+      },
+      paint: { 'text-color': stationTextColor(look) as never },
+    })
   if (!map.getLayer(L.endpoints))
-    map.addLayer({ id: L.endpoints, type: 'circle', source: S.endpoints, filter: ['in', ['get', 'kind'], ['literal', ['origin', 'destination', 'tripStop']]], paint: { 'circle-radius': ['match', ['get', 'kind'], 'tripStop', 6, 7], 'circle-color': ['match', ['get', 'kind'], 'destination', '#dc2626', 'tripStop', '#7c3aed', '#0f172a'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } })
+    map.addLayer({ id: L.endpoints, type: 'circle', source: S.endpoints, filter: ['in', ['get', 'kind'], ['literal', ['origin', 'tripStop']]], paint: { 'circle-radius': ['match', ['get', 'kind'], 'tripStop', 6, 7], 'circle-color': ['match', ['get', 'kind'], 'tripStop', '#7c3aed', '#0f172a'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } })
   // Home, Work and favorite places, above stations and route (but under the rider's own dot).
   if (!map.getLayer(L.savedPlaces))
     map.addLayer({ id: L.savedPlaces, type: 'symbol', source: S.saved, layout: { 'icon-image': ['match', ['get', 'icon'], 'home', savedImageId('home'), 'work', savedImageId('work'), savedImageId('star')], 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 14, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true } })
+  // The destination, and a spot the rider dropped a pin on.
+  if (!map.getLayer(L.endpointPins))
+    map.addLayer({ id: L.endpointPins, type: 'symbol', source: S.endpoints, filter: ['in', ['get', 'kind'], ['literal', ['destination', 'pin']]], layout: { 'icon-image': ['match', ['get', 'kind'], 'pin', pinImageId('dropped'), pinImageId('destination')], 'icon-anchor': 'bottom', 'icon-offset': [0, 3], 'icon-allow-overlap': true, 'icon-ignore-placement': true } })
   if (!map.getLayer(L.userAccuracy))
     map.addLayer({ id: L.userAccuracy, type: 'fill', source: S.user, filter: ['==', ['get', 'part'], 'accuracy'], paint: { 'fill-color': USER_PUCK.accuracy } })
   if (!map.getLayer(L.userPuck))
@@ -133,12 +163,33 @@ function inView(map: MlMap, coord: LngLat, pad: Padding | null): boolean {
   return p.x >= (pad?.left ?? 0) + m && p.x <= el.clientWidth - (pad?.right ?? 0) - m && p.y >= (pad?.top ?? 0) + m && p.y <= el.clientHeight - (pad?.bottom ?? 0) - m
 }
 
+const EMPTY_PADDING: Padding = { top: 0, bottom: 0, left: 0, right: 0 }
+const samePadding = (a: Padding, b: Padding) => a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right
+
+/**
+ * Gives the map its padding without moving what is on screen, so a camera move that starts now is worked out for the
+ * part of the map the rider will see. (Padding set any other way re-centers the map, and cancels a move under way.)
+ */
+function settlePadding(map: MlMap, p: Padding): void {
+  if (samePadding({ ...EMPTY_PADDING, ...map.getPadding() }, p)) return
+  const el = map.getContainer()
+  const center = map.unproject([(el.clientWidth + p.left - p.right) / 2, (el.clientHeight + p.top - p.bottom) / 2])
+  map.jumpTo({ center, padding: p })
+}
+
+/** The city's opening view: its docks' center, close enough for the counts; a city that fits closer is shown whole. */
+function openCity(map: MlMap, sys: { center: LngLat; bbox: BBox }): void {
+  const whole = map.cameraForBounds([[sys.bbox[0], sys.bbox[1]], [sys.bbox[2], sys.bbox[3]]], { padding: MAP.framePaddingPx, maxZoom: MAP.maxOpenZoom })
+  if (whole?.center && (whole.zoom ?? 0) >= MAP.openZoom) map.jumpTo({ center: whole.center, zoom: whole.zoom })
+  else map.jumpTo({ center: sys.center, zoom: MAP.openZoom })
+}
+
 /** A camera change asked for before the map runtime had loaded (applied without animation once it has). */
 type PendingCamera = { kind: 'fly'; center: LngLat; zoom?: number } | { kind: 'fit'; bbox: BBox; maxZoom?: number }
 
 export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onError }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
-  const msg = useT()
+  const { t: msg } = useI18n()
   const mapRef = useRef<MlMap | null>(null)
   const readyRef = useRef(false)
   const lastStationsKey = useRef('')
@@ -151,27 +202,30 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
   /** The station dot last tapped, and when: a tap selects what the rider is looking at, so the map stays put. */
   const lastTap = useRef<{ id: string; atMs: number } | null>(null)
   const pendingCamera = useRef<PendingCamera | null>(null)
-  const padding = useRef<Padding | null>(null)
-  const { systemId, mode, selectedStationId, settings, starred, saved } = useAppStore(
-    useShallow((s) => ({ systemId: s.systemId, mode: s.mapMode, selectedStationId: s.selectedStationId, settings: s.settings, starred: s.starredStations, saved: s.savedPlaces })),
+  const padding = useRef<Padding>(EMPTY_PADDING)
+  /** The camera move under way, run again if the sheet resizes meanwhile (its target depends on the padding). */
+  const moving = useRef<(() => void) | null>(null)
+  /** Mouse only: the dock under the pointer, and where its label goes. */
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
+  const { systemId, mode, selectedStationId, settings, starred, saved, pin } = useAppStore(
+    useShallow((s) => ({ systemId: s.systemId, mode: s.mapMode, selectedStationId: s.selectedStationId, settings: s.settings, starred: s.starredStations, saved: s.savedPlaces, pin: s.pin })),
   )
   const ride = useRideStore(useShallow((s) => ({ route: s.route, routes: s.routes, routeIndex: s.routeIndex, pastLegs: s.pastLegs, startId: s.startId, stopIds: s.stopIds, destination: s.destination, origin: s.origin })))
-  const rolesKey = `${ride.startId ?? ''}|${ride.stopIds.join(',')}`
+  const riding = useRideStore(rideActive)
+  const rolesKey = `${ride.startId ?? ''}|${ride.stopIds.join(',')}|${riding ? 1 : 0}`
   const dark = isDarkStyle(settings.mapStyle, usePrefersDark())
   const styleUrl = dark ? MAP.styles.dark : MAP.styles.light
   const { snapshot } = useStationsSnapshot(systemId)
   const mixedFleet = useMemo(() => !!snapshot && fleetComposition(snapshot.stations) === 'mixed', [snapshot])
-  const view: StationView = mode === 'bikes' && settings.preferEbikes && mixedFleet ? 'ebikes' : mode
   // A route option that lets Google Maps pick the streets (Direct) is drawn thin under its road-type colors, so
   // when those can't load it still reads as a preview.
   const preview = BIKE_ROUTING.options[ride.routeIndex]?.handoff === 'docks'
   const { details, pending: colorsPending } = useRouteDetails(systemId, ride.route)
   // With the planner open on a route, only the docks that matter stay on the map: the start dock, the chosen
   // stops and the other docks offered along the route (the planner's own list, so the two never disagree). Mid-ride
-  // also the end dock's replacements once it is low or full, and a dock the rider picked (say "Nearest open dock")
+  // also the end dock's replacements once it is low or full, and a dock the rider picked (say "Nearest dock")
   // is always shown. The browse panel shows every dock.
   const panel = useAppStore((s) => s.panel)
-  const riding = useRideStore(rideActive)
   const plan = useRidePlan()
   const routeDockKey = useMemo(() => {
     if (panel !== 'ride' || !ride.route || !ride.startId) return null
@@ -185,6 +239,10 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     return [...new Set(ids)].join('\n')
   }, [panel, riding, ride.route, ride.startId, ride.stopIds, ride.destination, plan.along, plan.end, snapshot, settings.partySize, selectedStationId])
   const routeDockIds = useMemo(() => (routeDockKey === null ? null : routeDockKey.split('\n')), [routeDockKey])
+  // Choosing docks along a route, what matters at each is room to return the bike, whatever the map's mode.
+  const startView = settings.preferEbikes && mixedFleet ? 'ebikes' : 'bikes'
+  const view: StationView = routeDockKey !== null ? 'docks' : mode === 'bikes' ? startView : mode
+  const look = useMemo<StationLook>(() => ({ view, startView, dark }), [view, startView, dark])
   // The ride up to its end dock and the walks around it (routed once loaded; useRideLines keeps them stable
   // across station polls, so the route isn't re-uploaded every poll).
   const otherRoutes = useMemo(() => ride.routes.filter((r) => r !== ride.route), [ride.routes, ride.route])
@@ -198,8 +256,8 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
   const tripStops = useMemo(() => (tripStopList.length >= 2 ? tripStopList.filter((_, i) => i !== tripLeg).map((p) => p.coord) : []), [tripStopList, tripLeg])
   // Everything the route layers depend on.
   const routeScene = useMemo(
-    () => ({ route: ride.route, routes: ride.routes, destination: ride.destination, origin: ride.origin, segments: details?.segments, track: lines.track, walks: lines.walks, others: lines.others, endAlong, tripStops, preview, pastLegs: ride.pastLegs, colorsPending }),
-    [ride.route, ride.routes, ride.destination, ride.origin, details, lines.track, lines.walks, lines.others, endAlong, tripStops, preview, ride.pastLegs, colorsPending],
+    () => ({ route: ride.route, routes: ride.routes, destination: ride.destination, origin: ride.origin, segments: details?.segments, track: lines.track, walks: lines.walks, others: lines.others, endAlong, endId: ride.stopIds.at(-1), tripStops, preview, pastLegs: ride.pastLegs, colorsPending, pin }),
+    [ride.route, ride.routes, ride.destination, ride.origin, ride.stopIds, details, lines.track, lines.walks, lines.others, endAlong, tripStops, preview, ride.pastLegs, colorsPending, pin],
   )
 
   const emitStation = useEffectEvent((id: string) => onStationClick(id))
@@ -211,6 +269,10 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     if (!map || !readyRef.current) return
     const filter = ids ? (['in', ['get', 'id'], ['literal', ids]] as never) : null
     for (const id of [L.stationCircle, L.stationCount, L.stationSelected]) if (map.getLayer(id)) map.setFilter(id, filter)
+    // The few docks along a route show their counts however far out the route is framed.
+    const countsFrom = ids ? 0 : MAP.countZoom
+    if (map.getLayer(L.stationCount)) map.setLayerZoomRange(L.stationCount, countsFrom, 24)
+    if (map.getLayer(L.stationCircle)) for (const p of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty(L.stationCircle, p, dotOpacity(countsFrom))
     if (map.getLayer(L.stationStarred)) map.setFilter(L.stationStarred, filter ? (['all', STARRED_FILTER, filter] as never) : STARRED_FILTER)
   })
   const syncSaved = useEffectEvent((places: typeof saved, sid: string | null) => {
@@ -224,7 +286,7 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     lastStationsKey.current = key
     const sid = snapshot.systemId
     const star = new Set(starred.filter((k) => k.startsWith(`${sid}:`)).map((k) => k.slice(sid.length + 1)))
-    void source(map, S.stations)?.setData(buildStationFeatures(snapshot, { partySize: settings.partySize, starred: star, roles: rideRoles(ride.startId, ride.stopIds) }) as never)
+    void source(map, S.stations)?.setData(buildStationFeatures(snapshot, { partySize: settings.partySize, starred: star, roles: rideRoles(ride.startId, ride.stopIds, riding) }) as never)
   })
   const applySelection = useEffectEvent((id: string | null) => {
     const map = mapRef.current
@@ -252,7 +314,9 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     void source(map, S.route)?.setData(routes as never)
     const segments = route ? (scene.segments ?? []) : []
     void source(map, S.routeKinds)?.setData(buildPathKindFeatures(scene.endAlong !== undefined ? clipSegments(segments, scene.endAlong) : segments) as never)
-    void source(map, S.endpoints)?.setData(buildEndpointFeatures(destination?.coord ?? null, origin, scene.tripStops) as never)
+    // A destination that is the end dock itself is marked by that dock's ring; a pin there would hide its count.
+    const dest = destination && !(destination.stationId && destination.stationId === scene.endId) ? destination.coord : null
+    void source(map, S.endpoints)?.setData(buildEndpointFeatures(dest, origin, scene.tripStops, scene.pin) as never)
   })
   // User location dot, outside React.
   const drawUser = useEffectEvent(() => {
@@ -265,7 +329,7 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
   const redraw = useEffectEvent(() => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
-    ensureLayers(map, view, dark)
+    ensureLayers(map, look)
     applyDockFilter(routeDockIds)
     // A (re)loaded style starts with empty sources and no feature-state.
     lastStationsKey.current = ''
@@ -288,11 +352,19 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
         container: el,
         style: styleUrl,
         center: sys?.center ?? [-96, 39],
-        zoom: sys ? MAP.defaultZoom : 3,
-        attributionControl: { compact: true, customAttribution: ATTRIBUTION },
+        zoom: sys ? MAP.openZoom : 3,
+        // North stays up: nothing in the app needs a turned map, and there would be no way back from one.
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        // Phones show the map's own credit (its license asks for it); the services behind search and routing are in
+        // About, and beside the map where there is room.
+        attributionControl: { compact: true, customAttribution: Math.min(window.innerWidth, window.innerHeight) >= UI.desktopMinHeightPx ? ATTRIBUTION : [] },
         // Automated browsers (screenshots/e2e) need the buffer kept; real users skip the cost.
         canvasContextAttributes: { contextType: 'webgl2', preserveDrawingBuffer: typeof navigator !== 'undefined' && navigator.webdriver === true },
       })
+      map.touchZoomRotate.disableRotation()
+      map.keyboard.disableRotation()
     } catch (err) {
       markMapSettled()
       emitError(new AppError('webgl_unavailable', err instanceof ml.GPUInitializationError ? 'WebGL2 is unavailable' : 'Map failed to start', { cause: err }))
@@ -302,12 +374,12 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     mapRef.current = map
     appliedStyle.current = styleUrl
     // What the rest of the app asked for while the runtime was loading.
-    if (padding.current) map.setPadding(padding.current)
+    map.setPadding(padding.current)
     const pending = pendingCamera.current
     pendingCamera.current = null
     if (pending?.kind === 'fly') map.jumpTo({ center: pending.center, zoom: pending.zoom ?? 15 })
-    else if (pending?.kind === 'fit') map.fitBounds([[pending.bbox[0], pending.bbox[1]], [pending.bbox[2], pending.bbox[3]]], { maxZoom: pending.maxZoom ?? 16, duration: 0 })
-    else if (sys) map.fitBounds([[sys.bbox[0], sys.bbox[1]], [sys.bbox[2], sys.bbox[3]]], { padding: 40, maxZoom: 14, duration: 0 })
+    else if (pending?.kind === 'fit') map.fitBounds([[pending.bbox[0], pending.bbox[1]], [pending.bbox[2], pending.bbox[3]]], { padding: MAP.framePaddingPx, maxZoom: pending.maxZoom ?? 16, duration: 0 })
+    else if (sys) openCity(map, sys)
 
     map.on('style.load', () => {
       readyRef.current = true
@@ -368,6 +440,19 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     canvas.addEventListener('touchmove', onTouchMove, { passive: true })
     canvas.addEventListener('touchend', cancel)
     canvas.addEventListener('touchcancel', cancel)
+    // Where there is a mouse: a dock under the pointer says what it is and can be clicked.
+    const mouse = window.matchMedia('(hover: hover) and (pointer: fine)')
+    map.on('mousemove', (e: MapMouseEvent) => {
+      if (!mouse.matches) return
+      const hit = featureNear(map, e.point, L.stationCircle)
+      const id = hit?.feature.properties?.id
+      map.getCanvas().style.cursor = hit ? 'pointer' : ''
+      if (hit && typeof id === 'string' && hit.feature.geometry.type === 'Point') {
+        const at = map.project(hit.feature.geometry.coordinates as [number, number])
+        setHover((h) => (h?.id === id && h.x === at.x && h.y === at.y ? h : { id, x: at.x, y: at.y }))
+      } else setHover(null)
+    })
+    for (const type of ['mouseout', 'movestart'] as const) map.on(type, () => setHover(null))
     map.on('error', (e) => console.warn('[map]', (e as unknown as { error?: Error }).error?.message ?? e))
     return () => {
       cancel()
@@ -401,6 +486,18 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     }
   }, [])
 
+  /** Runs a camera move, worked out for the part of the map that will be visible (padding), and remembers it until it ends. */
+  const moveCamera = (map: MlMap, run: () => void) => {
+    settlePadding(map, padding.current)
+    // Stopped, and listened for, before the move: one without animation ends at once.
+    map.stop()
+    moving.current = run
+    map.once('moveend', () => {
+      if (moving.current === run) moving.current = null
+    })
+    run()
+  }
+
   // Before the map exists, camera changes are kept and applied when it is created (see createMap).
   useImperativeHandle(
     ref,
@@ -408,16 +505,21 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
       flyTo: (center, o) => {
         const map = mapRef.current
         if (!map) pendingCamera.current = { kind: 'fly', center, zoom: o?.zoom }
-        else map.flyTo({ center, zoom: o?.zoom ?? Math.max(map.getZoom(), 15), duration: o?.durationMs ?? 800 })
+        else moveCamera(map, () => map.flyTo({ center, zoom: o?.zoom ?? Math.max(map.getZoom(), 15), duration: o?.durationMs ?? 800 }))
       },
       fitBounds: (b, o) => {
         const map = mapRef.current
         if (!map) pendingCamera.current = { kind: 'fit', bbox: b, maxZoom: o?.maxZoom }
-        else map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { maxZoom: o?.maxZoom ?? 16, duration: o?.durationMs ?? 800 })
+        else moveCamera(map, () => map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: MAP.framePaddingPx, maxZoom: o?.maxZoom ?? 16, duration: o?.durationMs ?? 800 }))
       },
       setPadding: (p) => {
+        if (samePadding(padding.current, p)) return
         padding.current = p
-        mapRef.current?.setPadding(p)
+        const map = mapRef.current
+        if (!map) return
+        // The map shifts along with the sheet; a camera move under way starts over for the new room instead.
+        if (moving.current) moveCamera(map, moving.current)
+        else map.easeTo({ padding: p, duration: MAP.paddingMs })
       },
       getViewport: () => {
         const m = mapRef.current
@@ -439,15 +541,16 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     map.setStyle(styleUrl)
   }, [styleUrl])
 
-  // Bikes / Docks / e-bikes → paint/layout only (data unchanged).
+  // Bikes / Docks / e-bikes, or docks along a route → paint/layout only (data unchanged).
   useEffect(() => {
     const map = mapRef.current
     if (!map || !readyRef.current || !map.getLayer(L.stationCircle)) return
-    map.setPaintProperty(L.stationCircle, 'circle-color', colorExpr(view))
-    map.setPaintProperty(L.stationCircle, 'circle-stroke-color', strokeExpr(view))
-    map.setLayoutProperty(L.stationCount, 'text-field', labelExpr(view))
-    map.setPaintProperty(L.stationCount, 'text-color', labelColorExpr(view))
-  }, [view])
+    map.setPaintProperty(L.stationCircle, 'circle-color', stationDotColor(look) as never)
+    map.setPaintProperty(L.stationCircle, 'circle-stroke-color', stationDotStroke(look) as never)
+    map.setLayoutProperty(L.stationCount, 'text-field', stationText(look) as never)
+    map.setLayoutProperty(L.stationCount, 'icon-image', stationIcon(look) as never)
+    map.setPaintProperty(L.stationCount, 'text-color', stationTextColor(look) as never)
+  }, [look])
 
   useEffect(() => {
     syncStations(stationsKey)
@@ -471,12 +574,13 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     const sys = getSystem(systemId)
     const map = mapRef.current
     if (!sys || !map) return
-    map.fitBounds([[sys.bbox[0], sys.bbox[1]], [sys.bbox[2], sys.bbox[3]]], { padding: 40, maxZoom: 14, duration: 0 })
+    settlePadding(map, padding.current)
+    openCity(map, sys)
   }, [systemId])
 
   // A station opened anywhere but on the map (search, the list, a star, a share link) is brought into view at
   // street level: it was off screen, under the panel, or a dot among the whole city's. A tapped dot is what the
-  // rider is looking at, and a camera move someone else just started (Nearest open dock) is left alone. After
+  // rider is looking at, and a camera move someone else just started (Nearest dock) is left alone. After
   // the city's framing above, so a link to another city's dock isn't framed away.
   const reveal = useEffectEvent((id: string | null, coord: LngLat | undefined) => {
     if (id === null) revealed.current = null
@@ -486,10 +590,20 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
     if (tap?.id === id && Date.now() - tap.atMs < 1_000) return
     const map = mapRef.current
     if (!map) pendingCamera.current = { kind: 'fly', center: coord, zoom: MAP.revealZoom }
-    else if (!map.isMoving() && (map.getZoom() < MAP.revealZoom || !inView(map, coord, padding.current))) {
-      map.easeTo({ center: coord, zoom: Math.max(map.getZoom(), MAP.revealZoom), duration: MAP.revealDurationMs })
+    else if (!moving.current && (map.getZoom() < MAP.revealZoom || !inView(map, coord, padding.current))) {
+      moveCamera(map, () => map.easeTo({ center: coord, zoom: Math.max(map.getZoom(), MAP.revealZoom), duration: MAP.revealDurationMs }))
     }
   })
+  // A pin dropped where the rider pressed is on screen; one from a link may not be.
+  const revealPin = useEffectEvent((at: LngLat | null) => {
+    const map = mapRef.current
+    if (!at) return
+    if (!map) pendingCamera.current = { kind: 'fly', center: at, zoom: MAP.revealZoom }
+    else if (!inView(map, at, padding.current)) moveCamera(map, () => map.easeTo({ center: at, duration: MAP.revealDurationMs }))
+  })
+  useEffect(() => {
+    revealPin(pin)
+  }, [pin])
   const selectedCoord = selectedStationId ? snapshot?.byId.get(selectedStationId)?.coord : undefined
   useEffect(() => {
     reveal(selectedStationId, selectedCoord)
@@ -497,10 +611,17 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
 
   useEffect(() => useLocationStore.subscribe((s) => s.fix, () => drawUser()), [])
 
+  const hovered = hover ? snapshot?.byId.get(hover.id) : undefined
   // Wrapper owns positioning: maplibre's CSS sets .maplibregl-map { position: relative } on the inner div.
   return (
     <div className="absolute inset-0">
       <div ref={container} className="h-full w-full" role="application" aria-label={msg.mapAria} />
+      {hover && hovered && (
+        <div aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 rounded-xl bg-raised px-3 py-2 text-sm shadow-lg" style={{ transform: `translate(${hover.x}px, ${hover.y}px) translate(-50%, calc(-100% - 22px))` }}>
+          <span className="block max-w-60 truncate font-semibold">{hovered.name}</span>
+          {hovered.status && <span className="block text-muted">{msg.stationCounts(hovered.status.bikes, hovered.status.docks)}</span>}
+        </div>
+      )}
     </div>
   )
 }
