@@ -51,7 +51,7 @@ cleared, since it belongs to the old city's stations).
     to the start dock or ending at another dock.
 11. **Your rides** (§8b): the rides started from plans, recorded on the device, with weekly / monthly / yearly
     reviews as story cards.
-12. **Send to Strava** (§8c): a recorded ride as a Strava activity (opt-in; the planned route, said so).
+12. **Send to Strava** (§8c; switched off for now): a recorded ride as a Strava activity (opt-in; the planned route, said so).
 
 **Non-goals**: unlocking bikes or accounts (the official BCycle app does that), turn-by-turn guidance
 (Google Maps does that), fare calculation, offline maps, accounts/sync (saved data, ride history included, is
@@ -596,8 +596,10 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
 
 ## 8c. Send to Strava (`src/history/strava.ts`, `worker/strava.ts`, `src/history/stravaGpx.ts`)
 
-- **Off unless set up**: Worker secrets `STRAVA_CLIENT_ID` (numeric) and `STRAVA_CLIENT_SECRET`; `/api/meta`'s
-  `stravaClientId` shows the Strava parts of the app.
+- **Off for now** (`STRAVA.enabled` = false: Strava lets only the app's owner connect until it raises the app's athlete
+  capacity), and off unless set up: Worker secrets `STRAVA_CLIENT_ID` (numeric) and `STRAVA_CLIENT_SECRET`. Off either
+  way, the Worker has no Strava app: `/api/strava/*` is 404 and `/api/meta`'s `stravaClientId` is null, which hides the
+  Strava parts of every client, older versions included.
 - **Tokens**: Strava invalidates a refresh token the moment it issues the next one, so the device refreshes one at a time
   (`freshToken`), first takes newer tokens another tab stored (never older ones: storage that failed to save must not
   roll back), and a refused refresh disconnects only when no other tab refreshed meanwhile; a refresh that lands after
@@ -712,7 +714,7 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
 Cloudflare Workers + static assets (`wrangler.jsonc`, custom domain badgerbikes.app). `npm run deploy`
 builds and runs `wrangler deploy`; `npm run cf-typegen` after changing bindings. Background ride alerts need
 the secrets `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npm run vapid-keys` makes a pair; each deployment its
-own); without them `/api/meta` reports no push key and the client keeps to in-app alerts. "Send to Strava" needs the secrets `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` from a Strava API app whose
+own); without them `/api/meta` reports no push key and the client keeps to in-app alerts. "Send to Strava" needs `STRAVA.enabled` and the secrets `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` from a Strava API app whose
 Authorization Callback Domain is the site's (§8c); without them it is hidden. Usage counts need
 nothing to set up (the `Usage` Durable Object comes with the deploy); the dashboard is at `/analytics`. Free plan limits are ample
 (I/O-bound requests). For heavier traffic than FOSSGIS allows, point `VITE_VALHALLA_URL` / `VITE_OSRM_*` at a

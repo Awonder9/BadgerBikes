@@ -237,7 +237,7 @@ export const zhHans: Messages = {
     settingsRow: '我的骑行与回顾',
     history: '骑行记录',
     empty: '从行程规划开始的骑行会显示在这里，并附有每周、每月和年度回顾。',
-    deviceOnly: '骑行记录只保存在这台设备上。除非你把骑行发送到 Strava，否则不会分享任何内容。',
+    deviceOnly: (strava) => (strava ? '骑行记录只保存在这台设备上。除非你把骑行发送到 Strava，否则不会分享任何内容。' : '骑行记录只保存在这台设备上。'),
     reviews: '回顾',
     periodKind: { week: '周', month: '月', year: '年' },
     previous: '上一个',

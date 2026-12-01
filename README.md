@@ -67,7 +67,7 @@ and January. The app can't record GPS while Google Maps is in front, so a ride i
 the ride timer to when you end it in the app (or the route's riding time, marked "~", when it never saw you dock —
 you can correct it). You can turn recording off (*Record my rides*), delete a ride, or delete them all.
 
-**Send to Strava** — once connected (*Connect with Strava* in Your rides), a ride can be sent to Strava as an
+**Send to Strava** (switched off for now: Strava limits who can connect to a new app) — once connected (*Connect with Strava* in Your rides), a ride can be sent to Strava as an
 activity, named and marked as a commute if you like. Its map is the route as planned, with times spread over the
 ride, and its description says so: it isn't a recorded GPS track.
 
@@ -80,7 +80,7 @@ says when the counts can't update. Follow the app on Instagram: [@badgerbikes.ap
 
 If the free routing server is busy, the app says so and asks you to try again in a few seconds.
 Saved places, recents, the current ride and your ride history live in the browser on that device only (a ride
-leaves it only if you send it to Strava). The app sends anonymous
+leaves it only if you send it to Strava, when that is switched on). The app sends anonymous
 usage counts (no identifier or location) for the operator's dashboard; Do Not Track or Global Privacy
 Control turns them off.
 
@@ -115,7 +115,7 @@ build: `npm run preview`). Without the keys everything else works the same, and 
 while the app is open. During a ride with alerts on, the Worker keeps that ride's timer, end dock and push
 subscription (no location) until the ride ends, at most 4 hours.
 
-**Send to Strava (optional):** create a Strava API app at <https://www.strava.com/settings/api> with your site's
+**Send to Strava (optional, off by default):** set `STRAVA.enabled` to `true` in `src/config.ts`, create a Strava API app at <https://www.strava.com/settings/api> with your site's
 domain as its *Authorization Callback Domain* (`localhost` works for development), then `npx wrangler secret put
 STRAVA_CLIENT_ID` and `npx wrangler secret put STRAVA_CLIENT_SECRET` (and both in `.dev.vars` locally). Without them
 the Strava parts of the app stay hidden. A new Strava app accepts only its owner's account ("single player mode")

@@ -240,7 +240,8 @@ export const en = {
     settingsRow: 'Your rides & reviews',
     history: 'Rides',
     empty: 'Rides you start from a plan show up here — with weekly, monthly and yearly reviews.',
-    deviceOnly: 'Your rides are saved on this device only. Nothing is shared unless you send a ride to Strava.',
+    /** `strava`: this server offers "Send to Strava", the only way a ride leaves the device. */
+    deviceOnly: (strava: boolean): string => (strava ? 'Your rides are saved on this device only. Nothing is shared unless you send a ride to Strava.' : 'Your rides are saved on this device only.'),
     reviews: 'Reviews',
     periodKind: { week: 'Week', month: 'Month', year: 'Year' },
     previous: 'Previous',

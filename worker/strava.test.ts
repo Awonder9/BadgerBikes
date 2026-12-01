@@ -50,9 +50,11 @@ const upload = (o: Record<string, unknown> = {}) => ({
 
 describe('Strava', () => {
   it('is set up only with a numeric client id and a secret; /api/meta tells the app', async () => {
-    expect(stravaAppFrom({ STRAVA_CLIENT_ID: '12345', STRAVA_CLIENT_SECRET: 's' })).toEqual({ clientId: '12345', clientSecret: 's' })
-    expect(stravaAppFrom({ STRAVA_CLIENT_ID: 'abc', STRAVA_CLIENT_SECRET: 's' })).toBeNull()
-    expect(stravaAppFrom({})).toBeNull()
+    expect(stravaAppFrom({ STRAVA_CLIENT_ID: '12345', STRAVA_CLIENT_SECRET: 's' }, true)).toEqual({ clientId: '12345', clientSecret: 's' })
+    expect(stravaAppFrom({ STRAVA_CLIENT_ID: 'abc', STRAVA_CLIENT_SECRET: 's' }, true)).toBeNull()
+    expect(stravaAppFrom({}, true)).toBeNull()
+    // Switched off (STRAVA.enabled): as if not set up, secrets or not.
+    expect(stravaAppFrom({ STRAVA_CLIENT_ID: '12345', STRAVA_CLIENT_SECRET: 's' }, false)).toBeNull()
     const on = appWith(() => ({}))
     expect(await (await on.app.fetch(new Request('https://x.test/api/meta'))).json()).toMatchObject({ stravaClientId: '12345' })
     const off = appWith(() => ({}), null)

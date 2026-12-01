@@ -563,6 +563,11 @@ export const HISTORY = {
  * tokens stay on their device. New Strava apps accept only their owner until Strava raises their athlete capacity.
  */
 export const STRAVA = {
+  /**
+   * Off for now: Strava lets only the app's owner connect (10 athletes once upgraded, more after its review). While
+   * false the Worker acts as if it had no Strava app, even with the secrets set, so every client hides Strava.
+   */
+  enabled: false as boolean,
   scope: 'read,activity:write',
   /** The access token is refreshed when it expires within this long. */
   refreshBeforeMs: 5 * 60_000,

@@ -750,6 +750,7 @@ test('your rides: the history on this device and its review, as story cards', as
   await page.keyboard.press('Escape')
   await expect(story).toHaveCount(0)
   // No Strava on this server: nothing about it shows.
+  await expect(page.getByText(/Strava/)).toHaveCount(0)
   await page.getByText('Alpha & Main → Charlie Square').click()
   await expect(page.getByRole('button', { name: 'Delete this ride' })).toBeVisible()
   await expect(page.getByText('Send to Strava')).toHaveCount(0)

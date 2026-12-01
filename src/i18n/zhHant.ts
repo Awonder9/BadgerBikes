@@ -237,7 +237,7 @@ export const zhHant: Messages = {
     settingsRow: '我的騎乘與回顧',
     history: '騎乘紀錄',
     empty: '從行程規劃開始的騎乘會顯示在這裡，並附有每週、每月和年度回顧。',
-    deviceOnly: '騎乘紀錄只儲存在這台裝置上。除非你把騎乘傳送到 Strava，否則不會分享任何內容。',
+    deviceOnly: (strava) => (strava ? '騎乘紀錄只儲存在這台裝置上。除非你把騎乘傳送到 Strava，否則不會分享任何內容。' : '騎乘紀錄只儲存在這台裝置上。'),
     reviews: '回顧',
     periodKind: { week: '週', month: '月', year: '年' },
     previous: '上一個',

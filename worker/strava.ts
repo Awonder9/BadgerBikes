@@ -1,7 +1,7 @@
 // Strava for "Send to Strava": token exchange and refresh (they need the app's client secret, a Worker secret), the
 // upload of a ride as a GPX file, its processing status, and disconnecting. Nothing is stored here: the rider's tokens
 // live on their device and come with each request. Errors: 401 from Strava → 'unauthorized' (connect again).
-import { ENDPOINTS } from '../src/config'
+import { ENDPOINTS, STRAVA } from '../src/config'
 import type { StravaTokenResponse, StravaUploadRequest, StravaUploadStatusResponse } from '../src/api/contract'
 import { decodePolyline } from '../src/lib/polyline'
 import { AppError } from '../src/lib/errors'
@@ -19,8 +19,9 @@ export interface StravaApp {
   clientSecret: string
 }
 
-/** The deployment's Strava app, or null (the feature is hidden: /api/meta reports no client id). */
-export function stravaAppFrom(env: StravaSecrets): StravaApp | null {
+/** The deployment's Strava app, or null (not set up, or STRAVA.enabled is off): then /api/meta reports no client id and the feature is hidden. */
+export function stravaAppFrom(env: StravaSecrets, enabled: boolean = STRAVA.enabled): StravaApp | null {
+  if (!enabled) return null
   const clientId = env.STRAVA_CLIENT_ID?.trim()
   const clientSecret = env.STRAVA_CLIENT_SECRET?.trim()
   return clientId && /^\d{1,12}$/.test(clientId) && clientSecret ? { clientId, clientSecret } : null

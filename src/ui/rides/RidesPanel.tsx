@@ -159,6 +159,7 @@ function StravaConnection() {
 /** Whether rides are recorded on this device, and deleting all of them (they hold where and when the rider rode). */
 function HistorySettings({ count }: { count: number }) {
   const recording = useHistoryStore((s) => s.recording)
+  const strava = !!useMeta()?.stravaClientId
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   return (
@@ -166,7 +167,7 @@ function HistorySettings({ count }: { count: number }) {
       <label className="flex min-h-11 items-center gap-3">
         <span className="min-w-0 flex-1 text-sm font-medium">
           {t.rides.recordRides}
-          <span className="block text-xs font-normal text-slate-500">{t.rides.deviceOnly}</span>
+          <span className="block text-xs font-normal text-slate-500">{t.rides.deviceOnly(strava)}</span>
         </span>
         <input type="checkbox" className="h-6 w-6 shrink-0" checked={recording} onChange={(e) => useHistoryStore.getState().setRecording(e.target.checked)} />
       </label>
