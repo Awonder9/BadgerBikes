@@ -96,13 +96,24 @@ async function skipInstallTip(page: Page) {
   })
 }
 
+/** A search field as it waits: on a phone a button that opens the search, on a computer the field itself. */
+const searchField = (page: Page, label: string) => page.getByRole('button', { name: new RegExp(`^${label}`) }).or(page.getByRole('combobox', { name: label }))
+
+/** Types into a search field (on a phone, on the screen it opens). */
+async function search(page: Page, label: string, text: string) {
+  const field = page.getByRole('combobox', { name: label })
+  await searchField(page, label).first().waitFor()
+  if (!(await field.isVisible())) await searchField(page, label).click()
+  await field.fill(text)
+}
+
 test('launch screen shows while the latest counts load, then gets out of the way', async ({ page, context }) => {
   await mockApi(context, { stations: 'slow' })
   await skipInstallTip(page)
   await page.goto('/')
   await expect(page.getByText('Pulling the latest bike and dock counts…')).toBeVisible()
   await expect(page.getByText('Pulling the latest bike and dock counts…')).toBeHidden({ timeout: 10_000 })
-  await expect(page.getByRole('combobox', { name: 'Search stations or places' })).toBeVisible()
+  await expect(searchField(page, 'Search stations or places')).toBeVisible()
 })
 
 test('when BCycle is unreachable the launch screen says so, with retry and continue', async ({ page, context }) => {
@@ -154,7 +165,7 @@ test('picks the default city from the rider location; the city can be changed in
     if (u.pathname === '/api/stations' || u.pathname === '/api/locate') calls.push(u.pathname + u.search)
   })
   await page.goto('/')
-  await expect(page.getByRole('combobox', { name: 'Search stations or places' })).toBeVisible()
+  await expect(searchField(page, 'Search stations or places')).toBeVisible()
   // First visit: one request picks the city and loads its stations (no separate city lookup first).
   expect(calls).toEqual(['/api/stations?system=nearest'])
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -170,14 +181,15 @@ test('picks the default city from the rider location; the city can be changed in
   expect(calls[0]).toBe('/api/stations?system=bcycle_indego')
 })
 
-test('a shared ride link opens the planner; a busy route server asks to retry in a few seconds', async ({ page, context }) => {
+test('a shared ride link opens the planner; a busy route server asks to retry in a few seconds', async ({ page, context, isMobile }) => {
   await mockApi(context, { routes: 'busy' })
   await skipInstallTip(page)
   await page.goto(`/?start=st_a&to=${C[1]},${C[0]}&toName=Charlie%20Square&toStation=st_c&route=1`)
   await expect(page.getByRole('heading', { name: 'Plan a ride' })).toBeVisible()
   await expect(page.getByText('Alpha & Main')).toBeVisible()
   await expect(page.getByText('2 e-bikes · 4 classic')).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toHaveValue('Charlie Square')
+  if (isMobile) await expect(searchField(page, 'Destination')).toContainText('Charlie Square')
+  else await expect(searchField(page, 'Destination')).toHaveValue('Charlie Square')
   await expect(page.getByText('Route server busy')).toBeVisible()
   await expect(page.getByRole('button', { name: /Try again in \ds/ })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled({ timeout: 8_000 })
@@ -204,7 +216,7 @@ test('a ride plan is saved until the last Google Maps link is opened', async ({ 
   await page.getByRole('link', { name: /walk to your destination/ }).click()
   await (await popup).close()
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Search stations or places' })).toBeVisible()
+  await expect(searchField(page, 'Search stations or places')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Your ride' })).toHaveCount(0)
 })
 
@@ -214,7 +226,7 @@ test('a trip with several stops: each leg is planned as its own ride, and a fini
   await page.goto(`/?start=st_a&to=${C[1]},${C[0]}&toName=Charlie%20Square&toStation=st_c`)
   await expect(page.getByRole('link', { name: /Open in Google Maps|Part 1/ })).toBeVisible()
   await page.getByRole('button', { name: 'Add a stop' }).click()
-  await page.getByRole('combobox', { name: 'Next stop' }).fill('Bravo')
+  await search(page, 'Next stop', 'Bravo')
   await page.getByRole('option', { name: /Bravo Park/ }).click()
   const stops = page.getByRole('region', { name: 'Stops' })
   await expect(stops.getByRole('listitem')).toHaveCount(2)
@@ -375,11 +387,11 @@ test('Home, Work and favorites can be set from Settings and starred from the pla
   const savedSection = page.getByRole('region', { name: 'Saved places' })
   await expect(savedSection).toContainText('Not set')
   await savedSection.getByRole('button', { name: 'Set' }).first().click()
-  await savedSection.getByRole('combobox', { name: 'Search a place, address or dock' }).fill('Bravo')
+  await search(page, 'Search a place, address or dock', 'Bravo')
   await page.getByRole('option', { name: /Bravo Park/ }).click()
   await expect(savedSection).toContainText('Bravo Park')
   await savedSection.getByRole('button', { name: 'Add a favorite place' }).click()
-  await savedSection.getByRole('combobox', { name: 'Search a place, address or dock' }).fill('Charlie')
+  await search(page, 'Search a place, address or dock', 'Charlie')
   await page.getByRole('option', { name: /Charlie Square/ }).click()
   await expect(savedSection.getByRole('button', { name: 'Remove Charlie Square' })).toBeVisible()
   await savedSection.getByRole('button', { name: 'Remove Charlie Square' }).click()
@@ -719,7 +731,7 @@ test('the app has no way into the dashboard', async ({ page, context }) => {
   await mockApi(context)
   await skipInstallTip(page)
   await page.goto('/')
-  await expect(page.getByRole('combobox', { name: 'Search stations or places' })).toBeVisible()
+  await expect(searchField(page, 'Search stations or places')).toBeVisible()
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.locator('a[href*="analytics"]')).toHaveCount(0)
   expect(await page.content()).not.toContain('/analytics')
@@ -730,7 +742,7 @@ test('"Just ride": a ride with no destination, back to the start or ending at an
   await skipInstallTip(page)
   await page.goto('/')
   await page.getByRole('button', { name: 'Plan a ride' }).click()
-  await page.getByRole('combobox', { name: 'Start' }).fill('Alpha')
+  await search(page, 'Start', 'Alpha')
   await page.getByRole('option', { name: /Alpha & Main/ }).click()
   await page.getByRole('button', { name: /Just ride — no destination/ }).click()
   await expect(page.getByText('Starts and ends at Alpha & Main')).toBeVisible()
@@ -747,7 +759,7 @@ test('"Just ride": a ride with no destination, back to the start or ending at an
   await expect(page.getByText('Ends at Charlie Square')).toBeVisible()
   // Searching a destination ends "Just ride".
   await card.getByRole('button', { name: 'Pick a destination' }).click()
-  await expect(page.getByRole('combobox', { name: 'Destination' })).toBeVisible()
+  await expect(searchField(page, 'Destination')).toBeVisible()
 })
 
 /** Rides already on this device (the history store), the newest an hour ago. */
@@ -826,26 +838,33 @@ test('when no dock has anything to offer, the app says BCycle has likely closed 
   await expect(page.getByText(/December/)).toHaveCount(0)
 })
 
-test('searching on a phone grows the sheet, and giving up puts it back', async ({ page, context, isMobile }) => {
-  test.skip(!isMobile, 'the sheet is for phones')
+test('searching on a phone opens a screen of its own; the sheet behind it stays as it was', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'a phone’s keyboard')
   await mockApi(context)
   await skipInstallTip(page)
   await page.goto('/')
-  const search = page.getByRole('combobox', { name: 'Search stations or places' })
-  const size = () => page.getByRole('button', { name: /^Panel size/ }).getAttribute('aria-label')
-  await expect.poll(size).toContain('peek')
-  await search.click()
-  await expect.poll(size).toContain('full')
-  await search.fill('Bravo')
+  const label = 'Search stations or places'
+  const size = () => page.locator('button[aria-label^="Panel size"]').getAttribute('aria-label')
+  const field = page.getByRole('combobox', { name: label })
+  await searchField(page, label).click()
+  await expect(field).toBeFocused()
+  // At the top of the screen, whole: nothing may have scrolled it away (or cut its highlight off).
+  const box = (await field.boundingBox())!
+  expect(box.y).toBeGreaterThan(4)
+  expect(box.y).toBeLessThan(80)
+  await field.fill('Bravo')
   await expect(page.getByRole('option', { name: /Bravo Park/ })).toBeVisible()
-  await search.blur()
-  await expect.poll(size).toContain('peek')
+  expect(await size()).toContain('peek')
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  // Giving up.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(field).toHaveCount(0)
+  expect(await size()).toContain('peek')
   // Choosing a dock opens its card, small, with the map around it.
-  await search.click()
-  await search.fill('Bravo')
+  await search(page, label, 'Bravo')
   await page.getByRole('option', { name: /Bravo Park/ }).click()
   await expect(page.getByRole('region', { name: 'Station Bravo Park' })).toBeVisible()
-  await expect.poll(size).toContain('peek')
+  expect(await size()).toContain('peek')
 })
 
 test('a phone held sideways plans in the side panel', async ({ page, context, isMobile }) => {

@@ -108,6 +108,8 @@ export function BottomSheet({ children, panel, fit, onHeight, onDismiss }: Botto
         // Sideways (a row of chips), or scrolling the content: not the sheet's.
         mode = Math.abs(dx) > Math.abs(dy) || !takesTouch(start.header, dy < 0) ? 'leave' : 'drag'
         if (mode === 'leave') return
+        // The keyboard would cover a field the sheet moves.
+        if (isField(document.activeElement)) (document.activeElement as HTMLElement).blur()
       }
       if (e.cancelable) e.preventDefault()
       const h = start.h - dy
@@ -137,13 +139,11 @@ export function BottomSheet({ children, panel, fit, onHeight, onDismiss }: Botto
   // A drag already chose the size: the click a mouse sends after it must not step it again.
   const dragged = useRef(false)
 
-  // Growing for a field that just took focus is instant: the phone looks at where the field is to show its keyboard.
-  const animate = dragH === null && !isField(document.activeElement)
   return (
     <div
       ref={ref}
       className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-3xl bg-surface shadow-[0_-8px_30px_rgba(0,0,0,0.15)]"
-      style={{ height: dragH ?? rest, transition: animate ? `height ${MAP_MS}ms var(--ease-sheet)` : 'none' }}
+      style={{ height: dragH ?? rest, transition: dragH === null ? `height ${MAP_MS}ms var(--ease-sheet)` : 'none' }}
     >
       <button
         type="button"
@@ -183,17 +183,19 @@ export function BottomSheet({ children, panel, fit, onHeight, onDismiss }: Botto
       </button>
       {/* Vertical scrolling only: the panel never moves sideways (overflow-x hidden + no horizontal bounce).
           No bottom padding on the scroller itself: a sticky footer (ride planner) must reach the screen's bottom edge.
-          The home-bar space is a spacer after the content instead (a sticky footer pads itself). */}
+          The home-bar (or keyboard) space is a spacer after the content instead (a sticky footer pads itself). */}
       <div
         ref={scroller}
         className={`min-h-0 w-full flex-1 overflow-x-hidden overscroll-contain [overscroll-behavior-x:none] ${locked ? 'touch-none overflow-y-hidden' : 'overflow-y-auto'}`}
         onWheel={(e) => {
-          if (locked && e.deltaY > 0) useAppStore.getState().setSheet(nextSnap(sheet, sizes))
+          // (React hands on what happens in dialogs opened from here too.)
+          if (locked && e.deltaY > 0 && e.currentTarget.contains(e.target as Node)) useAppStore.getState().setSheet(nextSnap(sheet, sizes))
         }}
       >
-        <div ref={content}>
+        {/* Room at the top for the highlight around a focused control. */}
+        <div ref={content} className="pt-1">
           {children}
-          <div aria-hidden className="h-[env(safe-area-inset-bottom)]" />
+          <div aria-hidden className="h-[max(env(safe-area-inset-bottom),var(--kb,0px))]" />
         </div>
       </div>
     </div>

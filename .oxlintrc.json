@@ -49,7 +49,7 @@
   "overrides": [
     {
       "files": [
-        "src/ui/browse/SearchBox.tsx"
+        "src/ui/browse/searchParts.tsx"
       ],
       "rules": {
         "jsx-a11y/click-events-have-key-events": "off"

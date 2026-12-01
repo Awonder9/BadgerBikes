@@ -19,6 +19,7 @@ import { useLocationStore, waitForFix } from '../../location/locationStore'
 import type { Panel } from '../../store/types'
 import { startAppUpdateChecks } from './appUpdateChecks'
 import { InstallTip } from './InstallTip'
+import { SIDE_LAYOUT } from './layoutQueries'
 import { BrowsePanel } from '../browse/HomePanel'
 import { PinCard } from '../browse/PinCard'
 import { AboutPanel, SettingsPanel } from '../browse/SettingsPanel'
@@ -37,18 +38,13 @@ import { useRidePlan } from '../ride/useRidePlan'
 import { useArrivalCheck, useRideAlerts } from '../ride/useRideStatus'
 import { useMediaQuery } from '../useMediaQuery'
 import { useOnline } from '../useOnline'
+import { useKeyboardInset } from '../useVisibleArea'
 import { locationProblemText } from '../platform'
 import { useRideStore, rideActive } from '../../ride/rideStore'
 import { tripResumedAtLaunch } from '../../ride/tripStore'
 import { LoadingScreen } from './LoadingScreen'
 import { RideRecorder } from '../ride/RideRecorder'
 
-/** The side panel instead of the sheet: wide and tall screens, a mouse with room, or a phone held sideways. */
-const SIDE_LAYOUT = [
-  `((min-width: ${UI.desktopMinWidthPx}px) and (min-height: ${UI.desktopMinHeightPx}px))`,
-  `((hover: hover) and (pointer: fine) and (min-width: ${UI.desktopMinWidthPx}px))`,
-  `((orientation: landscape) and (max-height: ${UI.landscapeMaxHeightPx}px) and (min-width: ${UI.landscapeMinWidthPx}px))`,
-].join(', ')
 /** A phone held sideways leaves the map its half. */
 const SIDE_WIDTH = `min(${UI.sidePanelPx}px, 46vw)`
 
@@ -343,6 +339,7 @@ function SidePanel({ panel, onWidth, children }: { panel: Panel; onWidth: (px: n
   return (
     <aside ref={ref} className="absolute inset-y-0 left-0 z-20 overflow-y-auto overflow-x-hidden bg-surface pl-[env(safe-area-inset-left)] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl" style={{ width: SIDE_WIDTH }}>
       {children}
+      <div aria-hidden className="h-[var(--kb,0px)]" />
     </aside>
   )
 }
@@ -378,6 +375,7 @@ export function AppShell() {
   /** The rider has moved the map (or opened something on it): it is theirs now. */
   const touched = useRef(false)
   useOpenOnRider(mapRef, touched)
+  useKeyboardInset()
   /** Locate: the known position right away, then a fresh one; says why when location isn't available. */
   const locate = () => {
     touched.current = true

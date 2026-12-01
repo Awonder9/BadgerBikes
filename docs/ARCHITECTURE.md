@@ -493,8 +493,8 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   mouse the handle drags; a tap steps through the sizes. Sizes come from the app area, not the window, which shrinks
   while a phone's keyboard is open. The map gets the sheet's final height once, as the sheet starts towards it (on every
   frame it redrew the map and cancelled camera moves), and `--sheet` / `--map-credit` (`index.css`) keep the map's credit
-  above the sheet, hidden only where the sheet leaves no map to credit. A search field that takes focus grows the sheet
-  to full, at once, and gives the size back when it loses it (`SearchBox`).
+  above the sheet, hidden only where the sheet leaves no map to credit. Dragging the sheet puts the keyboard away, and the
+  panel's end can be scrolled above it (`--kb`, `useKeyboardInset`: phones don't resize the page for their keyboard).
 - **Colors and controls**: components use role tokens (`src/index.css`: surface, card, field, ink, muted, accent, tint,
   warn, danger … set once per theme; `color-scheme` and `accent-color` make native controls follow), not palette shades.
   Teal is the app's one green (brand, available, Just ride); other greens are bike paths only. Text is at least 13 px
@@ -582,7 +582,13 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   `AppShell.tsx`): the service worker is registered then — its precache (~2 MB) would otherwise download the map
   runtime a second time alongside the page on a first visit; registered later it reads those files from the
   HTTP cache — and the planner's code is fetched in the background.
-- **Search**: place search (the public geocoder) runs only for text the rider typed, never for a prefilled
+- **Search** (`SearchBox.tsx`; what it offers: `usePlaceOptions.ts`): where there is room (`INLINE_SEARCH`) a field with
+  its results under it; on a phone a button that opens `SearchScreen` — a modal dialog on the page itself (in the sheet's
+  DOM, a finger on the results dragged the sheet too), the field at the top, the results in what the keyboard leaves
+  visible (`useVisibleArea`), Android's Back closing it first. It is focused within the tap (phones show the keyboard only
+  then) without scrolling the page: an iPhone scrolls to where a field was when it was tapped, so a field that moved as it
+  took the focus (a sheet growing for the results) ended up above the screen. Scrolling the results puts the keyboard
+  away. Place search (the public geocoder) runs only for text the rider typed, never for a prefilled
   name, a picked result or "My location".
 
 ---
@@ -748,7 +754,9 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   size (`src/store/appStore.test.ts`); what a marker counts by its part in the plan (`src/map/stationStyle.test.ts`);
   starting a plan at the rider without ever asking (`src/ui/ride/useStartAtRider.test.tsx`); the ride screen's second tap
   and undo (`src/ui/ride/RideMode.test.tsx`); the station list's search and filters (`src/ui/browse/StationList.test.tsx`);
-  when the install tip comes (`src/ui/layout/InstallTip.test.tsx`); the season message on Madison's real winter feed
+  when the install tip comes (`src/ui/layout/InstallTip.test.tsx`); searching on phones and computers
+  (`src/ui/browse/SearchBox.test.tsx`; an on-screen keyboard itself needs a phone or a simulator driven by XCUITest —
+  browser automation never shows one); the season message on Madison's real winter feed
   (`src/lib/season.test.ts`, `src/ui/browse/ServiceNotice.test.tsx`). Panning, dragging and camera moves need a browser.
 - Native apps (§12): CORS for the apps' two origins only, preflights and errors included, and the link files
   (`worker/worker.test.ts`); telling the app from a browser tab (`src/ui/platform.test.ts`); the location plugin
@@ -782,7 +790,7 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
 - E2E (Playwright, phone + desktop, network-free with inline `/api/*` mocks): launch screen (slow and
   failing feed), install tip, default city + City setting, shared ride link with a busy route server, plan saved
   across a reload until the last link is opened, station card Directions/Share, Nearest dock, offline
-  banner, Prefer e-bikes + clearing recents, mid-ride lock and the second tap on *End ride*, search growing the sheet, a
+  banner, Prefer e-bikes + clearing recents, mid-ride lock and the second tap on *End ride*, a phone's search screen, a
   phone held sideways, the closed-for-the-season message, the first-ride pass question and the path-details retry, the
   alerts help on Android and iPhone (and the planner's iPhone hint), the `/analytics` dashboard, and that
   the app has no link to it; Just ride (round trip, one way, back to a destination), Your rides with a review story,
