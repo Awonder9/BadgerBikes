@@ -385,6 +385,20 @@ export function MapView({ ref, onStationClick, onBackgroundClick, onMapPick, onE
       readyRef.current = true
       redraw()
     })
+    // The map's credit starts folded behind its ⓘ button (tap to read it). maplibre's compact credit opens itself
+    // when it first gets text (and again after a resize makes it compact) until the first drag: folded right after.
+    // Registered after the control's own listeners, so this runs once the credit is filled in.
+    let creditFolded = false
+    const foldCredit = () => {
+      const credit = map?.getContainer().querySelector('.maplibregl-ctrl-attrib')
+      if (!credit) return
+      const compact = credit.classList.contains('maplibregl-compact')
+      if (compact && !creditFolded) credit.classList.remove('maplibregl-compact-show')
+      creditFolded = compact
+    }
+    map.on('styledata', foldCredit)
+    map.on('sourcedata', foldCredit)
+    map.on('resize', foldCredit)
     // One long press can produce both our touch timer and the browser's contextmenu (Android), and then a
     // click: one pick, and the press's own click doesn't count as a tap on the map.
     let lastPickAt = -Infinity
