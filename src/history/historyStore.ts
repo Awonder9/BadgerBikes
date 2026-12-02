@@ -3,7 +3,7 @@
 // never sent anywhere — except a ride the rider chooses to send to Strava.
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { safeStorage } from '../lib/storage'
+import { requestPersistentStorage, safeStorage } from '../lib/storage'
 import { capRides, validateRide, type RideRecord } from './rides'
 
 export interface HistoryState {
@@ -74,6 +74,17 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === STORE_KEY || e.key === null) void useHistoryStore.persist.rehydrate()
   })
+  // Once there is a ride worth keeping, ask the browser not to evict the site's storage (to free space, or Safari's
+  // deletion after days without a visit): once per page load, at launch if rides are already kept, else when the first
+  // one ends. Not asked before: Firefox asks the rider, and the question only makes sense once there is history.
+  let askedToKeep = false
+  const askToKeep = (s: HistoryState) => {
+    if (askedToKeep || !s.rides.some((r) => r.endedAtMs !== null)) return
+    askedToKeep = true
+    void requestPersistentStorage()
+  }
+  useHistoryStore.subscribe(askToKeep)
+  askToKeep(useHistoryStore.getState())
 }
 
 /** A stored history, validated record by record (a bad one is dropped, not the whole history). */

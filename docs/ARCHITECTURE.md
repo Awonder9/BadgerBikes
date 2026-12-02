@@ -653,6 +653,10 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   `HISTORY.maxRides`; only the newest `HISTORY.maxRidesWithLine` keep their route line (polyline6, thinned to
   `HISTORY.lineThinMeters`; needed only for Strava); an open record nobody is recording is dropped on restore. The
   recorder writes only when the record changes (station polls re-run it mid-ride; each write saves the whole history).
+- **Kept from eviction**: once the history holds a finished ride (at launch, or when the first one ends), the app asks
+  the browser once per page load to keep the site's storage (`navigator.storage.persist()`, `requestPersistentStorage`
+  in `src/lib/storage.ts`): no eviction to free space or after weeks without a visit where the browser honours it.
+  Chrome decides by itself, Firefox asks the rider. Clearing site data still deletes the history.
 - **The rider's control** (Your rides): *Record my rides* (`recording`, saved; off: nothing new is kept and the record
   being written is dropped), *Delete all rides* and *Delete this ride* (each asks first), and the list a page
   (`HISTORY.listPageSize`) at a time, so every kept ride can be reached. The storage notes in Settings name the history.

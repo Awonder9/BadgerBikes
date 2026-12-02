@@ -64,3 +64,25 @@ export function safeStorage(kind: 'local' | 'session' = 'local'): KeyValueStorag
   }
 }
 
+
+/** The part of the browser's StorageManager (`navigator.storage`) that keeps a site's storage from being evicted. */
+export interface PersistentStorageApi {
+  persisted?(): Promise<boolean>
+  persist?(): Promise<boolean>
+}
+
+/**
+ * Asks the browser to keep this site's storage (StorageManager.persist): then it isn't evicted to free space or, where
+ * the browser honours it, after weeks without a visit. It doesn't stop the user clearing site data. Chrome decides by
+ * itself (installed, bookmarked, how much the site is used); Firefox asks the user. Resolves whether the storage is
+ * persistent now; false where unsupported or refused. Never throws.
+ */
+export async function requestPersistentStorage(api: PersistentStorageApi | undefined = globalThis.navigator?.storage): Promise<boolean> {
+  try {
+    if (!api?.persist) return false
+    if (api.persisted && (await api.persisted())) return true
+    return await api.persist()
+  } catch {
+    return false
+  }
+}
