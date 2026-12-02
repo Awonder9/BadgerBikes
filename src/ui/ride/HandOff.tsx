@@ -78,13 +78,15 @@ export function PlannerFooter({ plan }: { plan: RidePlan }) {
 /**
  * The exact route as one GPX file for apps that follow a track turn by turn (Komoot, OsmAnd): no 3-stop
  * limit and no detours, since the app follows our line instead of choosing its own. Shared through the
- * phone's share sheet when the browser allows .gpx files there, else downloaded.
+ * phone's share sheet when the browser allows .gpx files there, else downloaded. Folded away until the rider opens
+ * it: most ride with the Google Maps links above.
  */
 export function ExactRouteFile({ plan }: { plan: RidePlan }) {
   const { route, destination, bikeAt } = useRideStore(useShallow((s) => ({ route: s.route, destination: s.destination, bikeAt: s.bikeAt })))
   const [msg, setMsg] = useState<string | null>(null)
   // One file at a time: a second tap while the share sheet is open would be refused and fall back to a download.
   const [saving, setSaving] = useState(false)
+  const [open, setOpen] = useState(false)
   const { t } = useI18n()
   const systemId = useAppStore((s) => s.systemId)
   // The routed last stretch to an off-route end dock (the map's request, shared), so the track reaches it on streets.
@@ -137,39 +139,54 @@ export function ExactRouteFile({ plan }: { plan: RidePlan }) {
     setMsg(t.gpxSaved(fileName))
   }
   return (
-    <div className="space-y-2.5 rounded-2xl bg-card p-4">
-      <h3 className="text-base font-semibold">{t.preferKomoot}</h3>
-      <p className="text-sm text-muted">{t.komootIntro}</p>
-      <Button
-        block
-        size="sm"
-        variant="secondary"
-        icon="download"
-        disabled={saving}
-        onClick={() => {
-          setSaving(true)
-          void save().finally(() => setSaving(false))
-        }}
-      >
-        {t.exactRouteButton}
-      </Button>
-      <details className="text-sm text-muted">
-        <summary className="flex min-h-11 cursor-pointer items-center">{t.howToOpen}</summary>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            <strong>Komoot</strong>: <Emphasized parts={t.komootSteps} />
-          </li>
-          <li>
-            <strong>OsmAnd</strong>
-            {t.osmandFree}: <Emphasized parts={t.osmandSteps} />
-          </li>
-          {walkLink && <li>{t.gpxEndsAtDock}</li>}
-        </ul>
-      </details>
-      {msg && (
-        <p role="status" className="text-sm text-muted">
-          {msg}
-        </p>
+    <div className="rounded-2xl bg-card">
+      <h3 className="text-base font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="exact-route-file"
+          onClick={() => setOpen(!open)}
+          className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2 text-left transition-colors active:bg-field"
+        >
+          <span className="flex-1">{t.preferKomoot}</span>
+          <Icon name="chevronDown" size={18} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      {open && (
+        <div id="exact-route-file" className="animate-panel-in space-y-2.5 px-4 pb-4">
+          <p className="text-sm text-muted">{t.komootIntro}</p>
+          <Button
+            block
+            size="sm"
+            variant="secondary"
+            icon="download"
+            disabled={saving}
+            onClick={() => {
+              setSaving(true)
+              void save().finally(() => setSaving(false))
+            }}
+          >
+            {t.exactRouteButton}
+          </Button>
+          <details className="text-sm text-muted">
+            <summary className="flex min-h-11 cursor-pointer items-center">{t.howToOpen}</summary>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <strong>Komoot</strong>: <Emphasized parts={t.komootSteps} />
+              </li>
+              <li>
+                <strong>OsmAnd</strong>
+                {t.osmandFree}: <Emphasized parts={t.osmandSteps} />
+              </li>
+              {walkLink && <li>{t.gpxEndsAtDock}</li>}
+            </ul>
+          </details>
+          {msg && (
+            <p role="status" className="text-sm text-muted">
+              {msg}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

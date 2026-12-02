@@ -332,7 +332,12 @@ test('the exact route downloads as a GPX file for Komoot / OsmAnd and starts the
   await mockApi(context, { routes: 'ok' })
   await skipInstallTip(page)
   await page.goto(`/?start=st_a&to=${C[1]},${(C[0] + 0.004).toFixed(5)}&toName=Caf%C3%A9%20%26%20Co`)
+  // Folded away at first: only its title shows.
   const button = page.getByRole('button', { name: /Exact route for Komoot/ })
+  await expect(button).toHaveCount(0)
+  await page.getByRole('button', { name: 'Prefer Komoot or OsmAnd?' }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/komoot-folded.png' })
+  await page.getByRole('button', { name: 'Prefer Komoot or OsmAnd?' }).click()
   await expect(button).toBeVisible()
   const download = page.waitForEvent('download')
   await button.click()
