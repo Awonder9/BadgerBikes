@@ -11,10 +11,12 @@ import { createUpstream } from './upstream'
 import { USAGE_OBJECT } from './usage'
 import { vapidKeysFrom } from './webPush'
 import { stravaAppFrom, type StravaSecrets } from './strava'
+import { googleAppFrom, type AccountSecrets } from './auth'
 
 export { UpstreamGate } from './gate'
 export { RideAlerts } from './rideAlerts'
 export { Usage } from './usage'
+export { RideVault } from './rideVault'
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -33,6 +35,8 @@ export default {
       contactEmail: env.CONTACT_EMAIL || null,
       cache: typeof caches !== 'undefined' ? caches.default : null,
     })
+    // Accounts and the ride backup only when set up (Worker secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, AUTH_SECRET).
+    const google = googleAppFrom(env as Env & AccountSecrets)
     const usage = () => env.USAGE.get(env.USAGE.idFromName(USAGE_OBJECT))
     const app = createApp({
       upstream,
@@ -45,9 +49,10 @@ export default {
       now: () => Date.now(),
       contactEmail: env.CONTACT_EMAIL || null,
       version: env.APP_VERSION,
-      limiters: { route: env.ROUTE_LIMITER, geocode: env.GEOCODE_LIMITER, push: env.PUSH_LIMITER, usage: env.USAGE_LIMITER, strava: env.STRAVA_LIMITER },
+      limiters: { route: env.ROUTE_LIMITER, geocode: env.GEOCODE_LIMITER, push: env.PUSH_LIMITER, usage: env.USAGE_LIMITER, strava: env.STRAVA_LIMITER, account: env.ACCOUNT_LIMITER },
       // "Send to Strava" only when switched on (STRAVA.enabled) and set up (Worker secrets STRAVA_CLIENT_ID / _SECRET).
       strava: stravaAppFrom(env as Env & StravaSecrets),
+      accounts: google ? { google, vault: (account) => env.RIDE_VAULT.get(env.RIDE_VAULT.idFromName(account)) } : null,
       push: vapid
         ? { publicKey: vapid.publicKey, rideAlerts: async (endpoint) => env.RIDE_ALERTS.get(env.RIDE_ALERTS.idFromName(await endpointKey(endpoint))) }
         : null,

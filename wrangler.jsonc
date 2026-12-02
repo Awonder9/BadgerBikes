@@ -16,18 +16,21 @@
   // One UpstreamGate instance per upstream group ("fossgis", "photon") enforces the public servers'
   // usage policies globally — across all users and Worker isolates. One RideAlerts instance per push
   // subscription holds that device's ride and sends its background alerts (Web Push) on alarms. One Usage
-  // instance keeps the anonymous usage counts behind the usage dashboard (/analytics).
+  // instance keeps the anonymous usage counts behind the usage dashboard (/analytics). One RideVault instance per
+  // account (named by an HMAC of its Google id) keeps that account's ride backup and signed-in devices.
   "durable_objects": {
     "bindings": [
       { "name": "UPSTREAM_GATE", "class_name": "UpstreamGate" },
       { "name": "RIDE_ALERTS", "class_name": "RideAlerts" },
-      { "name": "USAGE", "class_name": "Usage" }
+      { "name": "USAGE", "class_name": "Usage" },
+      { "name": "RIDE_VAULT", "class_name": "RideVault" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["UpstreamGate"] },
     { "tag": "v2", "new_sqlite_classes": ["RideAlerts"] },
-    { "tag": "v3", "new_sqlite_classes": ["Usage"] }
+    { "tag": "v3", "new_sqlite_classes": ["Usage"] },
+    { "tag": "v4", "new_sqlite_classes": ["RideVault"] }
   ],
   // Per-client-IP limits on our own API so one client cannot exhaust the shared upstream budget.
   "ratelimits": [
@@ -36,14 +39,18 @@
     { "name": "PUSH_LIMITER", "namespace_id": "1004", "simple": { "limit": 20, "period": 60 } },
     // Generous: a campus or office network can put many riders behind one IP.
     { "name": "USAGE_LIMITER", "namespace_id": "1005", "simple": { "limit": 300, "period": 60 } },
-    { "name": "STRAVA_LIMITER", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } }
+    { "name": "STRAVA_LIMITER", "namespace_id": "1006", "simple": { "limit": 30, "period": 60 } },
+    // Sign-in, sign-out and ride sync (a first sync of a long history is a few dozen requests).
+    { "name": "ACCOUNT_LIMITER", "namespace_id": "1007", "simple": { "limit": 60, "period": 60 } }
   ],
   "vars": {
     // Secrets, not set here (`npx wrangler secret put NAME` for production, `.dev.vars` for local dev):
     // CONTACT_EMAIL — operator contact for the FOSSGIS/Photon usage policies, shown in About;
     // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY — background ride alerts (`npm run vapid-keys`); optional.
     // STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET — "Send to Strava" (a Strava API app); optional.
-    "APP_VERSION": "2.0.0"
+    // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, AUTH_SECRET — accounts and the ride backup (a Google OAuth web client;
+    // AUTH_SECRET from `npm run auth-secret`, set once: changing it makes every backup unreachable); optional.
+    "APP_VERSION": "2.1.0"
   },
   "observability": {
     "enabled": true,

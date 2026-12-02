@@ -2,7 +2,7 @@
   "name": "bcycle-live-map-navigation",
   "private": true,
   "license": "MIT",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "Live BCycle station availability map with ride planning handed off to Google Maps",
   "scripts": {
@@ -22,7 +22,8 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "update-systems": "node scripts/update-systems.mjs",
     "update-scenic": "node scripts/update-scenic.mjs",
-    "vapid-keys": "node scripts/generate-vapid-keys.mjs"
+    "vapid-keys": "node scripts/generate-vapid-keys.mjs",
+    "auth-secret": "node scripts/generate-auth-secret.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

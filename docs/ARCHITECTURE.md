@@ -1,6 +1,6 @@
 # Badger Bikes — Architecture (v2)
 
-Status: **v2** (2026-11-18; the interface as rebuilt for app version 2.0.0, 2026-12-01). v1 had an in-app turn-by-turn
+Status: **v2** (2026-11-18; the interface as rebuilt for app version 2.0.0, 2026-12-01; the ride backup, §8d, since 2.1.0). v1 had an in-app turn-by-turn
 navigation engine and a walk–bike–walk trip
 planner; both were removed when navigation moved to Google Maps. Code contracts live in `src/types.ts`,
 `src/config.ts` (every tunable), `src/api/contract.ts`, `src/routing/types.ts`, `src/store/types.ts`,
@@ -96,6 +96,10 @@ Browser (React app, static assets on Cloudflare)       Cloudflare Worker (/api/*
 - **Device**: map, UI, docks-along-route selection, Google Maps link building, ride progress.
 - **Usage dashboard** (`/analytics`, `analytics.html` + `src/analytics/`): a separate page and bundle that
   nothing in the app links to or loads; see §8a.
+- **Ride backup** (optional, §8d): after *Sign in with Google* the device keeps its ride history in step with the
+  account's copy in a `RideVault` Durable Object; Google is asked only at sign-in (through the Worker).
+- **Privacy and terms pages** (`public/privacy.html` and `public/terms.html`, served at `/privacy` and `/terms`):
+  static, no script; the service worker neither precaches nor answers them.
 - **Native apps** (`ios/`, `android/`, Capacitor; §12): the same React bundle in the platform's web view, loaded
   from the phone. It calls the deployed Worker cross-origin; the Worker answers CORS for the apps' origins only.
   Location, notifications, share links opening the app, the back button and the GPX file use Capacitor plugins
@@ -649,7 +653,8 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   it: `active.ridden`); a plan
   replaced before that on the same running timer (already on a bike, then *Try another ride* or another destination)
   was only being planned, and the record follows the new one instead of ending as a ride nobody rode.
-- **Storage** (`historyStore`, localStorage `bcycle.history`, validated record by record): newest first, at most
+- **Storage** (`historyStore`, localStorage `bcycle.history`, validated record by record; with `changed` / `deleted`,
+  the rides changed or deleted here that the backup doesn't have yet, §8d): newest first, at most
   `HISTORY.maxRides`; only the newest `HISTORY.maxRidesWithLine` keep their route line (polyline6, thinned to
   `HISTORY.lineThinMeters`; needed only for Strava); an open record nobody is recording is dropped on restore. The
   recorder writes only when the record changes (station polls re-run it mid-ride; each write saves the whole history).
@@ -701,6 +706,62 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   recorded GPS track. The client polls `upload-status` (`STRAVA.pollEveryMs`, at most `maxPolls`); ready or a
   duplicate of an existing activity → the ride remembers the activity id and shows *View on Strava*.
 
+
+## 8d. Accounts and the ride backup (`src/account`, `src/history/syncCore.ts`, `worker/auth.ts`, `worker/rideVault*.ts`)
+
+**Goal**: ride history that survives clearing the browser's data and follows the rider to another device, without
+changing anything for riders who don't sign in. Optional and website-only: off unless the Worker has
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `AUTH_SECRET` (`/api/meta`'s `googleClientId` is then null and the
+client shows nothing); hidden in the iOS/Android apps (Google refuses sign-in in web views, and the apps have no way
+back from its page yet). Recording, reviews and the history on the device work the same signed in or not.
+
+- **Signing in** (`src/account/google.ts`): *Sign in with Google* (`BackupCard`, in Your rides; Google's button colors,
+  `Button` variant `google`) → Google's authorization page (`ENDPOINTS.googleAuth`, scope `openid email`,
+  `prompt=select_account`) with a random `state` and a PKCE S256 challenge, both kept in localStorage
+  `bcycle.google.oauth` → back to `<site>/auth/google?code&state` (`ACCOUNT.callbackPath`; a page path, which the app
+  shell answers like any other) → `openGoogleReturn` at launch: the `state` must match and be under
+  `ACCOUNT.stateMaxAgeMs`, then `POST /api/auth/google { code, codeVerifier, redirectUri }`. Your rides opens with the
+  outcome (`AccountNotice`), and the address bar goes back to `/`.
+- **The Worker** (`worker/auth.ts`) swaps the code at Google's token endpoint with the client secret and the verifier,
+  and reads the ID token it answers. It came straight from Google over TLS, so issuer, audience and expiry are checked
+  but not its signature (OpenID Connect Core §3.1.3.7; no Google keys to fetch). The email counts only when Google
+  verified it; it goes back to the device for "Backed up to …" and is stored nowhere on the server. The account is
+  `HMAC(AUTH_SECRET, "account:google:" + sub)` (64 hex): the name of its `RideVault`. A session token is
+  `v1.<account>.<session id>.<HMAC>`; it is sent in request bodies (never URLs or cookies — the API stays cookie-free,
+  and the apps could use it later) and is valid while its session exists in the vault: a sign-out, the account's
+  deletion, `ACCOUNT.sessionIdleMs` unused, or more than `ACCOUNT.maxSessions` devices (the least recently used goes)
+  end it. Changing `AUTH_SECRET` would file every account under a new name, so it is set once.
+- **The vault** (`RideVault`, one per account; rules in `rideVaultCore.ts`, KV storage): `r:<ride id>` → the ride or a
+  deletion marker, with the change number it was last written at and its `updatedAtMs`; `q:<change number>` → ride
+  id (one per ride: the old one is deleted when it changes again); `s:<session>`; `meta` (last change number, counts).
+  Bounded like the device: over `HISTORY.maxRides` rides the oldest become deletions (devices drop them anyway), over
+  `ACCOUNT.maxServerDeletes` markers the oldest are forgotten. "Signed out" is answered as null/false, not thrown: an
+  error's details don't survive a Durable Object call.
+- **Sync** (`POST /api/rides/sync { token, cursor, changes }` → `{ cursor, changes, more }`): the device sends at most
+  `ACCOUNT.pushMaxRides` changes (and `pushMaxBytes`), oldest first; each is `{ id, updatedAtMs, ride | null }`. Of two
+  versions of a ride the later change wins (`updatedAtMs`; the server brings times beyond `ACCOUNT.clockSkewMs` ahead of
+  its clock back to it); the same change sent twice is a no-op; a deletion of a ride the server never had leaves
+  nothing. The answer is the changes after `cursor` (a page of `ACCOUNT.pullPageSize`), minus the ones just taken,
+  plus the server's version of every change it refused (a phone whose clock runs slow must not keep a losing copy).
+  Invalid records are left out, not refused (`validateRide` on both sides), so one bad ride can't stop a backup.
+- **On the device** (`historyStore` + `syncCore.ts`, pure): every change of a ride stamps `changed[id]` (strictly
+  increasing, so two edits in one millisecond stay two); a deletion moves it to `deleted[id]` (at most
+  `ACCOUNT.maxPendingDeletes`); *Delete all rides* deletes them from the backup too (its confirmation says so when
+  signed in). The ride being recorded is never sent until it ends, nor replaced by the server's copy; a ride dropped as
+  a mis-tap was never sent. A server change older than the device's own pending change of that ride loses. Signing in
+  marks every finished ride to send (stamped with its end, so an edit made since on another device wins).
+  `src/account/sync.ts` runs a sync (one at a time, rounds until nothing is pending and no page is left) at sign-in,
+  `ACCOUNT.debounceMs` after the history changes, on returning to the app (at most every `ACCOUNT.resyncAfterMs`), on
+  going online, and after a failure (`ACCOUNT.retryMs` doubling to `retryMaxMs`). It loads only while signed in
+  (`useRideSync`). The account store (`bcycle.account`: token, email, cursor, last sync) follows other tabs.
+- **Signing out** asks whether to keep the rides on this device (`syncReset`; the ride under way stays either way);
+  the backup keeps them. A 401 from a sync (signed out elsewhere, expired, account deleted) signs the device out with
+  a notice and keeps its rides. **Delete my backup** (`POST /api/account/delete`) empties the vault and signs every
+  device out; the rides on this device stay. If the session had already ended nothing is deleted, and the rider is
+  told to sign in again first.
+- Limits: `ACCOUNT_LIMITER` (60 requests a minute per IP) covers sign-in, sign-out, deletion and sync; sync bodies may
+  be up to `ACCOUNT.maxSyncBodyBytes` (other bodies `HTTP.maxBodyBytes`).
+
 ---
 
 ## 9. Security
@@ -733,7 +794,13 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   request carries the rider's token in its body (never a URL), validated as opaque alphanumerics; upload text is
   stripped of control characters and angle brackets and bounded; times must be a plausible past ride; the GPX is
   built server-side (XML-escaped), so no client file is forwarded. OAuth `state` is random, single-use and expires.
-  Ride history and Strava tokens stay on the device; a ride goes to Strava only when the rider sends it.
+  Strava tokens stay on the device; a ride goes to Strava only when the rider sends it.
+- Accounts (§8d): the Google client secret and `AUTH_SECRET` are Worker secrets. The Worker keeps no email address,
+  name or Google ID: an account is an HMAC of the Google ID. Sign-in uses PKCE and a single-use, expiring `state`; the
+  redirect URI must be `https://<host>/auth/google` (or `http://localhost`). Session tokens are HMAC-signed, compared
+  in constant time, sent only in request bodies, and refused (401) once their session is gone. Synced rides are
+  validated record by record like stored ones (`validateRide`), bounded in count and size, and only ever rendered as
+  React text. Without signing in, ride history never leaves the device (except a ride sent to Strava).
 - `POST /api/loop`: at most `LOOP.maxVia` via points, everything within `LOOP.maxRadiusMeters` of the start (no long
   routes through the public router); the client keeps its plans inside that radius however far a second attempt
   rescales them (`maxLoopSize`). Every route request stays within reach of its city (§4).
@@ -742,7 +809,8 @@ how, without tracking anyone. **No identifier leaves the device**, and nothing s
   request URLs without query strings (`observability.redact_query_string` in `wrangler.jsonc`: `/api/reverse` and
   `/api/geocode` carry a pin's coordinates and typed text) and keeps no request bodies; `Referrer-Policy:
   strict-origin` keeps share-link queries out of every Referer. Saved places, recents and the ride plan stay on
-  the device, also out of the phone's cloud backups in the apps (§12).
+  the device, also out of the phone's cloud backups in the apps (§12). Ride history leaves the device only for the rider's own
+  backup once they sign in (§8d).
 
 ---
 
@@ -808,7 +876,11 @@ Cloudflare Workers + static assets (`wrangler.jsonc`, custom domain badgerbikes.
 builds and runs `wrangler deploy`; `npm run cf-typegen` after changing bindings. Background ride alerts need
 the secrets `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (`npm run vapid-keys` makes a pair; each deployment its
 own); without them `/api/meta` reports no push key and the client keeps to in-app alerts. "Send to Strava" needs `STRAVA.enabled` and the secrets `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` from a Strava API app whose
-Authorization Callback Domain is the site's (§8c); without them it is hidden. Usage counts need
+Authorization Callback Domain is the site's (§8c); without them it is hidden. The ride backup (§8d) needs a Google OAuth web client (redirect URIs `https://badgerbikes.app/auth/google` and
+`http://localhost:5173/auth/google`; consent screen with the privacy page `/privacy`) and the secrets
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `AUTH_SECRET` (`npm run auth-secret`; never changed once set: accounts
+are filed under it); without them sign-in is hidden. The `RideVault` Durable Object comes with the deploy (migration
+`v4`). Usage counts need
 nothing to set up (the `Usage` Durable Object comes with the deploy); the dashboard is at `/analytics`. Free plan limits are ample
 (I/O-bound requests). For heavier traffic than FOSSGIS allows, point `VITE_VALHALLA_URL` / `VITE_OSRM_*` at a
 self-hosted or commercial Valhalla-compatible service. PWA: `registerType: 'prompt'`, no runtime caching of live data. When a new version is deployed, a

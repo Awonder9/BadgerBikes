@@ -165,6 +165,8 @@ export const en = {
     'Saved places, recent destinations, starred stations, your ride history and your current ride are stored on this device only. Clearing this site’s data (cookies and site data) removes them. With alerts on during a ride, the app’s server also keeps that ride’s timer and end dock (never your location) until the ride ends. The app also sends anonymous usage counts (no identifier or location); Do Not Track or Global Privacy Control turns them off.',
   storageNoteNative:
     'Saved places, recent destinations, starred stations, your ride history and your current ride are stored on this phone only; deleting the app removes them. Ride alerts are scheduled on the phone itself, so the app’s server keeps nothing about your ride. The app also sends anonymous usage counts (no identifier or location).',
+  /** Settings, after storageNote, when this server offers the ride backup. */
+  storageNoteBackup: 'If you sign in with Google in Your rides, your ride history is also backed up to your account on the app’s server (not to Google); deleting your backup there removes it.',
   aboutLink: 'About & attributions',
 
   // About
@@ -303,6 +305,10 @@ export const en = {
     recordRides: 'Record my rides',
     deleteAll: 'Delete all rides',
     deleteAllConfirm: (n: number) => (n === 1 ? 'Delete your 1 ride from this device? This can’t be undone.' : `Delete all ${n} rides from this device? This can’t be undone.`),
+    backedUp: 'Your rides are saved on this device and backed up to your account.',
+    deleteAllConfirmBackup: (n: number) =>
+      n === 1 ? 'Delete your 1 ride from this device and from your backup? This can’t be undone.' : `Delete all ${n} rides from this device and from your backup? This can’t be undone.`,
+    deleteRideConfirmBackup: 'Delete this ride from this device and from your backup? This can’t be undone.',
     showMore: (n: number) => (n === 1 ? 'Show 1 more ride' : `Show ${n} more rides`),
   },
   review: {
@@ -374,6 +380,35 @@ export const en = {
     slow: 'Strava is still processing it. Check Strava in a minute.',
     busy: 'Strava is busy. Try again in a few minutes.',
     failed: 'Couldn’t send this ride. Try again.',
+  },
+
+  // The ride backup (Google sign-in)
+  account: {
+    title: 'Back up your rides',
+    pitch: 'Sign in so your rides survive clearing this browser’s data or switching phones. They’re kept with your account on Badger Bikes’ server; Google only tells us it’s you.',
+    signIn: 'Sign in with Google',
+    backedUpTo: (email: string | null) => (email ? `Backed up to ${email}` : 'Backed up to your Google account'),
+    lastBackup: (when: string) => `Last backed up ${when}`,
+    notYet: 'Not backed up yet',
+    syncing: 'Backing up…',
+    syncError: 'Couldn’t reach your backup. It’ll try again.',
+    signOut: 'Sign out',
+    signOutAsk: 'Keep your rides on this device after signing out? Your backup keeps them either way.',
+    keepRides: 'Keep them here',
+    removeRides: 'Remove from this device',
+    deleteBackup: 'Delete my backup',
+    deleteBackupConfirm: 'Delete your account and every ride in your backup? The rides on this device stay, and other devices are signed out. This can’t be undone.',
+    deleteFailed: 'Couldn’t delete your backup. Check your connection and try again.',
+    deleteSignedOut: 'You had been signed out, so nothing was deleted. Sign in again to delete your backup.',
+    deleted: 'Your backup is deleted, and you’re signed out.',
+    privacy: 'Privacy',
+    terms: 'Terms',
+    result: {
+      signedIn: 'You’re signed in. Your rides are being backed up.',
+      denied: 'You didn’t sign in.',
+      failed: 'Couldn’t sign in. Try again.',
+      signedOutElsewhere: 'You were signed out (on another device, or after months unused). Your rides are still on this device — sign in to back them up again.',
+    },
   },
 
   // Multi-stop trips (each leg is its own ride)

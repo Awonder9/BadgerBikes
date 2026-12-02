@@ -819,6 +819,83 @@ test('a ride is sent to Strava once connected, then links to the activity', asyn
 })
 
 
+test('backing up rides: signing in with Google, the first sync, rides from another device, signing out', async ({ page, context }) => {
+  await mockApi(context)
+  const clientId = '1234567890-abc.apps.googleusercontent.com'
+  const token = `v1.${'a'.repeat(64)}.${'B'.repeat(24)}.${'c'.repeat(43)}`
+  const synced: Json[] = []
+  const now = Date.now()
+  const theirs = {
+    id: 'laptop-1', systemId: 'bcycle_madison', startedAtMs: now - 600_000 - 30 * 60_000, endedAtMs: now - 30 * 60_000, endEstimated: false,
+    startName: 'Bravo Park', startStationId: 'st_b', endName: 'Charlie Square', endStationId: 'st_c', destName: null, meters: 1500, plannedS: 500,
+    electric: true, kind: 'ride', line: null, pathM: {}, climbM: null, highlights: [], stravaActivityId: null,
+  }
+  await context.route(API, async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/meta') return route.fulfill({ json: { contactEmail: null, version: 'test', pushPublicKey: null, googleClientId: clientId } })
+    if (path === '/api/auth/google') return route.fulfill({ json: { token, email: 'rider@example.com' } })
+    if (path === '/api/rides/sync') {
+      const body = route.request().postDataJSON() as Json
+      synced.push(body)
+      return route.fulfill({ json: { cursor: 3, changes: body.cursor === 0 ? [{ id: theirs.id, updatedAtMs: now, ride: theirs }] : [], more: false } })
+    }
+    if (path === '/api/auth/signout') return route.fulfill({ json: { ok: true } })
+    return route.fallback()
+  })
+  await skipInstallTip(page)
+  await seedRides(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Your rides & reviews' }).click()
+  const card = page.getByRole('region', { name: 'Back up your rides' })
+  await expect(card.getByText(/Sign in so your rides survive/)).toBeVisible()
+  await page.screenshot({ path: 'test-results/backup-signed-out.png', fullPage: true })
+
+  // To Google's sign-in page, with a PKCE challenge and a state to check on the way back.
+  const toGoogle = page.waitForRequest(/^https:\/\/accounts\.google\.com\//)
+  await card.getByRole('button', { name: 'Sign in with Google' }).click()
+  const google = new URL((await toGoogle).url())
+  expect(Object.fromEntries(google.searchParams)).toMatchObject({ client_id: clientId, response_type: 'code', scope: 'openid email', code_challenge_method: 'S256' })
+  expect(google.searchParams.get('redirect_uri')).toMatch(/^http:\/\/localhost:\d+\/auth\/google$/)
+  expect(google.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+  // Back from Google: signed in, the rides on this device go up, the one from the laptop comes down.
+  await page.goto(`/auth/google?code=4/0AeanS0-test_code&state=${google.searchParams.get('state')}`)
+  await expect(page.getByText('You’re signed in. Your rides are being backed up.')).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(card.getByText('Backed up to rider@example.com')).toBeVisible()
+  await expect(card.getByText(/Last backed up/)).toBeVisible()
+  await expect(page.getByText('Bravo Park → Charlie Square')).toBeVisible()
+  expect(synced[0]).toMatchObject({ token, cursor: 0 })
+  expect(((synced[0]!.changes as Json[]) ?? []).map((c) => c.id).sort()).toEqual(['seed-0', 'seed-1'])
+  await expect(page.getByText('Your rides are saved on this device and backed up to your account.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/backup-signed-in.png', fullPage: true })
+
+  // Signing out, keeping the rides here.
+  await card.getByRole('button', { name: 'Sign out' }).click()
+  await card.getByRole('button', { name: 'Keep them here' }).click()
+  await expect(card.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
+  await expect(page.getByText('Bravo Park → Charlie Square')).toBeVisible()
+})
+
+test('a return from Google with someone else’s state does not sign in', async ({ page, context }) => {
+  await mockApi(context)
+  let asked = false
+  await context.route(API, async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/meta') return route.fulfill({ json: { contactEmail: null, version: 'test', pushPublicKey: null, googleClientId: '1234567890-abc.apps.googleusercontent.com' } })
+    if (path === '/api/auth/google') {
+      asked = true
+      return route.fulfill({ json: { token: 'x', email: null } })
+    }
+    return route.fallback()
+  })
+  await skipInstallTip(page)
+  await page.goto('/auth/google?code=4/0AeanS0-test_code&state=forged-state')
+  await expect(page.getByText('Couldn’t sign in. Try again.')).toBeVisible()
+  expect(asked).toBe(false)
+})
+
 test('when no dock has anything to offer, the app says BCycle has likely closed for the season', async ({ page, context }) => {
   await mockApi(context)
   await context.route(/\/api\/stations/, (route) => {

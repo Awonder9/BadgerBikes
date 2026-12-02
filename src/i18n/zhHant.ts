@@ -162,6 +162,7 @@ export const zhHant: Messages = {
     '已儲存的地點、最近的目的地、收藏的站點、騎乘紀錄和目前的騎乘只會儲存在這台裝置上。清除本網站的資料（Cookie 和網站資料）會將其刪除。騎乘中開啟提醒時，本 App 的伺服器也會保存該次騎乘的計時和終點站（不含你的位置），直到騎乘結束。本 App 也會傳送匿名使用統計（不含識別資訊或位置）；開啟「不要追蹤」或「全球隱私控制」即可關閉。',
   storageNoteNative:
     '已儲存的地點、最近的目的地、收藏的站點、騎乘紀錄和目前的騎乘只會儲存在這支手機上；刪除本 App 會將其一併刪除。騎乘提醒由手機自行安排，本 App 的伺服器不會保存你的騎乘資訊。本 App 也會傳送匿名使用統計（不含識別資訊或位置）。',
+  storageNoteBackup: '如果你在「我的騎乘」中用 Google 登入，騎乘紀錄也會備份到本 App 伺服器上的你的帳戶（而不是 Google）；在那裡刪除備份即可將其移除。',
   aboutLink: '關於與致謝',
 
   // About
@@ -298,6 +299,9 @@ export const zhHant: Messages = {
     recordRides: '記錄我的騎乘',
     deleteAll: '刪除所有騎乘',
     deleteAllConfirm: (n: number) => `要從這台裝置刪除全部 ${n} 次騎乘嗎？此動作無法復原。`,
+    backedUp: '騎乘紀錄儲存在這台裝置上，並已備份到你的帳戶。',
+    deleteAllConfirmBackup: (n: number) => `要從這台裝置和你的備份中刪除全部 ${n} 次騎乘嗎？此動作無法復原。`,
+    deleteRideConfirmBackup: '要從這台裝置和你的備份中刪除這次騎乘嗎？此動作無法復原。',
     showMore: (n: number) => `再顯示 ${n} 次騎乘`,
   },
   review: {
@@ -369,6 +373,35 @@ export const zhHant: Messages = {
     slow: 'Strava 仍在處理中。請稍後在 Strava 查看。',
     busy: 'Strava 繁忙，請幾分鐘後重試。',
     failed: '無法傳送這次騎乘，請重試。',
+  },
+
+  // The ride backup (Google sign-in)
+  account: {
+    title: '備份你的騎乘',
+    pitch: '登入後，即使清除瀏覽器資料或更換手機，騎乘紀錄也不會遺失。紀錄保存在 Badger Bikes 伺服器上你的帳戶中；Google 只負責確認你的身分。',
+    signIn: '使用 Google 帳戶登入',
+    backedUpTo: (email: string | null) => (email ? `已備份到 ${email}` : '已備份到你的 Google 帳戶'),
+    lastBackup: (when: string) => `上次備份：${when}`,
+    notYet: '尚未備份',
+    syncing: '正在備份…',
+    syncError: '無法連線到你的備份，稍後會自動重試。',
+    signOut: '登出',
+    signOutAsk: '登出後，要在這台裝置上保留騎乘紀錄嗎？無論如何，備份中都會保留。',
+    keepRides: '保留在這裡',
+    removeRides: '從這台裝置移除',
+    deleteBackup: '刪除我的備份',
+    deleteBackupConfirm: '要刪除你的帳戶和備份中的全部騎乘嗎？這台裝置上的騎乘會保留，其他裝置將會登出。此動作無法復原。',
+    deleteFailed: '無法刪除你的備份。請檢查網路連線後再試一次。',
+    deleteSignedOut: '你已經登出，因此沒有刪除任何內容。請重新登入後再刪除備份。',
+    deleted: '你的備份已刪除，並已登出。',
+    privacy: '隱私權',
+    terms: '使用條款',
+    result: {
+      signedIn: '已登入。正在備份你的騎乘。',
+      denied: '你沒有登入。',
+      failed: '無法登入，請再試一次。',
+      signedOutElsewhere: '你已登出（在其他裝置上，或長時間未使用）。騎乘紀錄仍在這台裝置上，重新登入即可再次備份。',
+    },
   },
 
   // Multi-stop trips (each leg is its own ride)

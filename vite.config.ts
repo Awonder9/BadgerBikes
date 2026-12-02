@@ -93,10 +93,11 @@ export default defineConfig(({ mode }) => {
           // App shell only. Live data (/api/*) and map tiles are never cached by the service worker.
           globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
           // The usage dashboard is for the operator: never downloaded to riders' phones. Nor are the native apps'
-          // plugins, which a browser never loads.
-          globIgnores: ['analytics.html', 'assets/analytics-*', 'assets/native-*', 'assets/scenery-*'],
+          // plugins, which a browser never loads. The privacy and terms pages (public/*.html) are read online.
+          globIgnores: ['analytics.html', 'privacy.html', 'terms.html', 'assets/analytics-*', 'assets/native-*', 'assets/scenery-*'],
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/analytics/],
+          // Pages of their own: the app shell must not answer them (Cloudflare serves /privacy.html at /privacy, /terms.html at /terms).
+          navigateFallbackDenylist: [/^\/api\//, /^\/analytics/, /^\/privacy/, /^\/terms/],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [],
           // Tapping a ride alert (shown through the service worker) focuses the app.

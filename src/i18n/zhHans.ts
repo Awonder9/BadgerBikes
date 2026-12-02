@@ -162,6 +162,7 @@ export const zhHans: Messages = {
     '已保存的地点、最近的目的地、收藏的站点、骑行记录和当前骑行只存储在本设备上。清除本网站的数据（Cookie 和网站数据）会将其删除。骑行中开启提醒时，本应用的服务器也会保存该次骑行的计时和终点站（不含你的位置），直到骑行结束。本应用还会发送匿名使用统计（不含识别信息或位置）；开启“请勿追踪”或“全球隐私控制”即可关闭。',
   storageNoteNative:
     '已保存的地点、最近的目的地、收藏的站点、骑行记录和当前骑行只存储在这部手机上；删除本应用会将其一并删除。骑行提醒由手机自己安排，本应用的服务器不会保存你的骑行信息。本应用还会发送匿名使用统计（不含识别信息或位置）。',
+  storageNoteBackup: '如果你在“我的骑行”中用 Google 登录，骑行记录还会备份到本应用服务器上的你的账户（而不是 Google）；在那里删除备份即可将其移除。',
   aboutLink: '关于和致谢',
 
   // About
@@ -298,6 +299,9 @@ export const zhHans: Messages = {
     recordRides: '记录我的骑行',
     deleteAll: '删除所有骑行',
     deleteAllConfirm: (n: number) => `要从这台设备上删除全部 ${n} 次骑行吗？此操作无法撤销。`,
+    backedUp: '骑行记录保存在这台设备上，并已备份到你的账户。',
+    deleteAllConfirmBackup: (n: number) => `要从这台设备和你的备份中删除全部 ${n} 次骑行吗？此操作无法撤销。`,
+    deleteRideConfirmBackup: '要从这台设备和你的备份中删除这次骑行吗？此操作无法撤销。',
     showMore: (n: number) => `再显示 ${n} 次骑行`,
   },
   review: {
@@ -369,6 +373,35 @@ export const zhHans: Messages = {
     slow: 'Strava 仍在处理中。请稍后在 Strava 查看。',
     busy: 'Strava 繁忙，请几分钟后重试。',
     failed: '无法发送这次骑行，请重试。',
+  },
+
+  // The ride backup (Google sign-in)
+  account: {
+    title: '备份你的骑行',
+    pitch: '登录后，即使清除浏览器数据或更换手机，骑行记录也不会丢失。记录保存在 Badger Bikes 服务器上你的账户中；Google 只负责确认你的身份。',
+    signIn: '使用 Google 账号登录',
+    backedUpTo: (email: string | null) => (email ? `已备份到 ${email}` : '已备份到你的 Google 账户'),
+    lastBackup: (when: string) => `上次备份：${when}`,
+    notYet: '尚未备份',
+    syncing: '正在备份…',
+    syncError: '无法连接到你的备份，稍后会自动重试。',
+    signOut: '退出登录',
+    signOutAsk: '退出登录后，要在这台设备上保留骑行记录吗？无论如何，备份中都会保留。',
+    keepRides: '保留在这里',
+    removeRides: '从这台设备移除',
+    deleteBackup: '删除我的备份',
+    deleteBackupConfirm: '要删除你的账户和备份中的全部骑行吗？这台设备上的骑行会保留，其他设备将退出登录。此操作无法撤销。',
+    deleteFailed: '无法删除你的备份。请检查网络连接后重试。',
+    deleteSignedOut: '你已经退出登录，因此没有删除任何内容。请重新登录后再删除备份。',
+    deleted: '你的备份已删除，并已退出登录。',
+    privacy: '隐私',
+    terms: '使用条款',
+    result: {
+      signedIn: '已登录。正在备份你的骑行。',
+      denied: '你没有登录。',
+      failed: '无法登录，请重试。',
+      signedOutElsewhere: '你已退出登录（在其他设备上，或长时间未使用）。骑行记录仍在这台设备上，重新登录即可再次备份。',
+    },
   },
 
   // Multi-stop trips (each leg is its own ride)

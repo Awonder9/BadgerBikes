@@ -10,3 +10,9 @@ CONTACT_EMAIL=you@example.com
 # site's domain; localhost works for development) and paste its Client ID and Client Secret.
 # STRAVA_CLIENT_ID=
 # STRAVA_CLIENT_SECRET=
+
+# Optional: accounts and the ride backup ("Sign in with Google" in Your rides). A Google OAuth client of type "Web
+# application" with http://localhost:5173/auth/google as an authorized redirect URI; AUTH_SECRET from `npm run auth-secret`.
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# AUTH_SECRET=

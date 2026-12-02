@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Badger Bikes privacy</title>
+    <meta name="description" content="What Badger Bikes keeps on your device, what reaches its server, and the optional ride backup." />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f8f7;
+        --card: #ffffff;
+        --ink: #1b1f1e;
+        --muted: #5b6462;
+        --accent: #0f766e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111413;
+          --card: #1a1f1e;
+          --ink: #e8ecea;
+          --muted: #a3adab;
+          --accent: #5eead4;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      main {
+        max-width: 42rem;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 28px 0 8px;
+      }
+      p,
+      li {
+        margin: 0 0 10px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+      }
+      section {
+        background: var(--card);
+        border-radius: 16px;
+        padding: 4px 18px 10px;
+        margin-top: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Badger Bikes privacy</h1>
+      <p class="muted">Last updated December 2, 2026</p>
+      <p>
+        Badger Bikes shows live BCycle bike-share availability and plans rides. It is an independent project, not made by
+        BCycle. This page says what the app keeps, where, and for how long.
+      </p>
+
+      <section>
+        <h2>On your device only</h2>
+        <p>
+          Saved places, recent destinations, starred stations, settings, your current ride and your ride history are
+          stored in your browser on this device. Clearing this site’s data removes them. Your location is used on the
+          device to show you on the map and plan from where you are.
+        </p>
+      </section>
+
+      <section>
+        <h2>What reaches the app’s server</h2>
+        <ul>
+          <li>
+            <strong>Planning a ride:</strong> the start and end of each route you ask for go to public routing servers
+            (OpenStreetMap-based) through the app’s server. Your position is sent only when you plan from it.
+          </li>
+          <li>
+            <strong>Place search:</strong> what you type goes to the Photon search service, with your approximate area
+            (rounded to about 1 km) to rank nearby places first.
+          </li>
+          <li>
+            <strong>Ride alerts</strong> (if you turn them on): during a ride, the server keeps that ride’s timer, end
+            dock and your browser’s push address — never your location — until the ride ends.
+          </li>
+          <li>
+            <strong>Usage counts:</strong> anonymous counts of how the app is used (no identifier, no location). Do Not
+            Track or Global Privacy Control turns them off.
+          </li>
+        </ul>
+        <p>The server keeps no logs of request contents; logged addresses leave out search text and coordinates.</p>
+      </section>
+
+      <section>
+        <h2>The ride backup (optional)</h2>
+        <p>
+          If you choose <em>Sign in with Google</em> in Your rides, your ride history is backed up so it survives
+          clearing your browser’s data or switching devices.
+        </p>
+        <ul>
+          <li>
+            <strong>From Google</strong> the app receives only your Google account’s ID and email address. It asks for
+            nothing else (no contacts, files or calendar), and Google never receives your rides.
+          </li>
+          <li>
+            <strong>Stored on the app’s server:</strong> your rides as recorded (start and end docks, times, distance,
+            the route as planned, places a scenic ride passed), markers of rides you deleted (so your other devices
+            delete them too), and when each signed-in device signed in and was last used. Your account is filed under a
+            one-way code made from your Google ID; your email address and Google ID themselves are not stored there.
+            Your email is kept only on your device, to show which account you are signed in to.
+          </li>
+          <li>
+            <strong>How long:</strong> until you delete it. A device that isn’t used for 180 days is signed out.
+          </li>
+          <li>
+            <strong>Deleting:</strong> <em>Delete my backup</em> in Your rides deletes your account and every ride in
+            the backup at once, and signs out all your devices. The rides on the device you’re holding stay unless you
+            delete them too. You can also remove the app’s access at
+            <a href="https://myaccount.google.com/connections" rel="noopener">your Google account’s connections page</a>.
+          </li>
+          <li>
+            <strong>Where:</strong> the app runs on Cloudflare, which stores the backup for it. Nobody else receives it.
+            Your rides are never sold, shared or used for advertising.
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Other services</h2>
+        <p>
+          Map tiles come from OpenFreeMap. Directions open in Google Maps when you choose to, under Google’s own
+          privacy policy. Unlocking a bike happens in the BCycle app, under BCycle’s.
+        </p>
+      </section>
+
+      <section>
+        <h2>Questions</h2>
+        <p>
+          The operator’s contact address is in the app under Settings → About. The app is not directed at children under
+          13. If this page changes, the date above changes with it.
+        </p>
+      </section>
+
+      <p><a href="/">Back to Badger Bikes</a> · <a href="/terms">Terms</a></p>
+    </main>
+  </body>
+</html>

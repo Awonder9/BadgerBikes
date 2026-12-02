@@ -6,6 +6,7 @@ import type { RouteDetails } from '../routing/details'
 import type { RouteRequest } from '../routing/types'
 import type { Weather } from '../weather/openMeteo'
 import type { LngLat, Place, RouteLeg, Station, SystemDetails } from '../types'
+import type { RideRecord } from '../history/rides'
 
 export const API_PATHS = {
   health: '/api/health',
@@ -28,6 +29,10 @@ export const API_PATHS = {
   stravaUploadStatus: '/api/strava/upload-status',
   stravaRevoke: '/api/strava/revoke',
   analytics: '/api/analytics',
+  authGoogle: '/api/auth/google',
+  authSignOut: '/api/auth/signout',
+  accountDelete: '/api/account/delete',
+  ridesSync: '/api/rides/sync',
 } as const
 
 /** GET /api/weather?system=<id> → the city's current weather, wind, and today's sunrise/sunset (its center). */
@@ -50,6 +55,8 @@ export interface MetaResponse {
   pushPublicKey: string | null
   /** The Strava app's client id for "Send to Strava"; null when this server has none set up (the feature is hidden). */
   stravaClientId?: string | null
+  /** The Google OAuth client id for signing in to back up rides; null/absent when this server has none (hidden). */
+  googleClientId?: string | null
 }
 
 /**
@@ -105,6 +112,57 @@ export interface StravaUploadStatusResponse {
 /** POST /api/strava/revoke — disconnect: the token (and the app's access) stops working. Answer: OkResponse. */
 export interface StravaRevokeRequest {
   token: string
+}
+
+/**
+ * POST /api/auth/google — finishing Google sign-in: the code from Google's redirect, the PKCE verifier the device made,
+ * and the redirect URI it used. The Worker swaps them (with the client secret) for Google's ID token and answers a
+ * session token for this app. Google is not asked again until the next sign-in.
+ */
+export interface AuthGoogleRequest {
+  code: string
+  codeVerifier: string
+  redirectUri: string
+}
+
+export interface AuthGoogleResponse {
+  /** This app's session (opaque; sent in the body of every account request, never in a URL). */
+  token: string
+  /** The Google account's email address, shown on the device ("Signed in as …"). The server keeps no copy. */
+  email: string | null
+}
+
+/** POST /api/auth/signout (this device's session ends) and /api/account/delete (the account and its backup). Answer: OkResponse. */
+export interface SessionRequest {
+  token: string
+}
+
+/**
+ * One ride's change: the ride as it is now, or `ride: null` when it was deleted. `updatedAtMs`: when it changed on the
+ * device that made the change; of two versions of a ride the later change wins.
+ */
+export interface RideChange {
+  id: string
+  updatedAtMs: number
+  ride: RideRecord | null
+}
+
+/**
+ * POST /api/rides/sync — the device's changes since it last synced (at most ACCOUNT.pushMaxRides), and the point it last
+ * synced to (`cursor`, 0 the first time). The answer: changes other devices made after `cursor` (at most
+ * ACCOUNT.pullPageSize; `more`: ask again from the new cursor), the device's own changes excluded. 401 unauthorized: the
+ * session ended (signed out elsewhere, expired, account deleted).
+ */
+export interface RidesSyncRequest {
+  token: string
+  cursor: number
+  changes: RideChange[]
+}
+
+export interface RidesSyncResponse {
+  cursor: number
+  changes: RideChange[]
+  more: boolean
 }
 
 /** GET /api/locate — the BCycle system nearest the request's approximate (IP) location, or null. */

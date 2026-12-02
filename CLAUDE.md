@@ -26,10 +26,13 @@ turn-by-turn directions, with ride progress tracked in the app.
   "Just ride") from OpenStreetMap via Overpass; the public server is often busy (`OVERPASS_URL`, `OVERPASS_TIMEOUT_S`)
 - `npm run vapid-keys` — print a VAPID key pair for background ride alerts (Worker secrets
   `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`; optional — without them push is off and in-app alerts remain)
+- `npm run auth-secret` — print an `AUTH_SECRET` for accounts and the ride backup (with `GOOGLE_CLIENT_ID` /
+  `GOOGLE_CLIENT_SECRET`; optional — without them sign-in is hidden). Set once: changing it orphans every backup
 
 ## Where code runs
 - `worker/` — Cloudflare Worker: `/api/*` (stations, route options, geocoding, background ride alerts via
-  Web Push from the `RideAlerts` Durable Object). All upstream API
+  Web Push from the `RideAlerts` Durable Object, Google sign-in and the ride backup in a `RideVault` Durable Object
+  per account). All upstream API
   calls happen here, never from the browser — with one deliberate exception: place search asks Photon
   directly from the browser (`api.geocode` in `src/api/client.ts`), because Photon throttles by IP and the
   Worker's shared Cloudflare IPs made a third of searches fail; it falls back to `/api/geocode`.

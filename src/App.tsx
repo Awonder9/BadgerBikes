@@ -15,6 +15,8 @@ import { LANG_TAGS } from './i18n/lang'
 import { currentMessages, useLang } from './i18n/useT'
 import { openLaunchParams } from './ui/launchParams'
 import { openStravaReturn } from './ui/rides/stravaReturn'
+import { openGoogleReturn } from './ui/account/accountReturn'
+import { useRideSync } from './ui/account/useRideSync'
 import { stripStravaCallback } from './history/stravaCallback'
 import { AppShell } from './ui/layout/AppShell'
 import { isDarkStyle, usePrefersDark } from './ui/useMediaQuery'
@@ -55,6 +57,8 @@ function useLaunchParams() {
   useEffect(() => {
     // Back from Strava's connect page: its code is used once and leaves the address bar at once.
     if (openStravaReturn(window.location.search)) return void window.history.replaceState(null, '', stripStravaCallback(window.location.href))
+    // Back from Google's sign-in page: the same, and its page path goes too.
+    if (openGoogleReturn(window.location.pathname, window.location.search, window.location.origin)) return void window.history.replaceState(null, '', '/')
     openLaunchParams(parseLaunchParams(window.location.search, SYSTEM_IDS))
     if (window.location.search) window.history.replaceState(null, '', stripLaunchParams(window.location.href))
   }, [])
@@ -100,6 +104,7 @@ function Root() {
   useDocumentLang()
   useLocationWatcher()
   useUsageCounts()
+  useRideSync()
   return <AppShell />
 }
 

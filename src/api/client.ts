@@ -10,6 +10,10 @@ import type { UpstreamFetch, UpstreamRequest } from '../lib/upstream'
 import type { LngLat, Place, RouteLeg, SystemDetails } from '../types'
 import {
   API_PATHS,
+  type AuthGoogleRequest,
+  type AuthGoogleResponse,
+  type RidesSyncRequest,
+  type RidesSyncResponse,
   type GeocodeResponse,
   type LocateResponse,
   type StravaTokenRequest,
@@ -153,6 +157,26 @@ export const api = {
 
   async stravaRevoke(token: string): Promise<void> {
     await postJson<OkResponse>(apiUrl(API_PATHS.stravaRevoke), { token }, { provider: PROVIDER })
+  },
+
+  /** Finishing Google sign-in (the Worker swaps the code; src/account/google.ts). */
+  authGoogle(body: AuthGoogleRequest, signal?: AbortSignal): Promise<AuthGoogleResponse> {
+    return postJson<AuthGoogleResponse>(apiUrl(API_PATHS.authGoogle), body, { signal, provider: PROVIDER })
+  },
+
+  /** This device's session ends (the backup stays). */
+  async authSignOut(token: string): Promise<void> {
+    await postJson<OkResponse>(apiUrl(API_PATHS.authSignOut), { token }, { provider: PROVIDER })
+  },
+
+  /** Deletes the account and its ride backup. */
+  async accountDelete(token: string, signal?: AbortSignal): Promise<void> {
+    await postJson<OkResponse>(apiUrl(API_PATHS.accountDelete), { token }, { signal, provider: PROVIDER })
+  },
+
+  /** Sends this device's ride changes and gets other devices' (src/account/sync.ts). */
+  ridesSync(body: RidesSyncRequest, signal?: AbortSignal): Promise<RidesSyncResponse> {
+    return postJson<RidesSyncResponse>(apiUrl(API_PATHS.ridesSync), body, { signal, provider: PROVIDER, timeoutMs: 30_000 })
   },
 
   /** An anonymous usage report (src/ui/usage.ts). */

@@ -1,12 +1,14 @@
 // Request validation for the Worker API. Everything from the client is untrusted.
-import type { StravaTokenRequest, StravaUploadRequest, StravaUploadStatusRequest, LoopApiRequest, PushRideRequest, PushSubscriptionJson, RouteApiRequest, UsageFirst, UsagePlatform, UsageRequest } from '../src/api/contract'
-import { APP, GEOCODE, HTTP, LOOP, PUSH, RIDE, ROUTE_DETAILS, ROUTING, STRAVA, USAGE } from '../src/config'
+import type { AuthGoogleRequest, RideChange, RidesSyncRequest, SessionRequest, StravaTokenRequest, StravaUploadRequest, StravaUploadStatusRequest, LoopApiRequest, PushRideRequest, PushSubscriptionJson, RouteApiRequest, UsageFirst, UsagePlatform, UsageRequest } from '../src/api/contract'
+import { ACCOUNT, APP, GEOCODE, HTTP, LOOP, PUSH, RIDE, ROUTE_DETAILS, ROUTING, STRAVA, USAGE } from '../src/config'
 import { SYSTEMS, withinReach } from '../src/data/systems'
 import { LANGS, type Lang } from '../src/i18n/lang'
 import { base64urlToBytes } from '../src/lib/base64url'
 import { AppError } from '../src/lib/errors'
 import { bboxContains, haversine, isValidLngLat } from '../src/lib/geo'
 import { decodePolyline } from '../src/lib/polyline'
+import { validateRide } from '../src/history/rides'
+import { validRedirectUri } from './auth'
 import type { BcycleSystem, LngLat } from '../src/types'
 
 const bad = (msg: string) => new AppError('bad_request', msg)
@@ -281,10 +283,10 @@ export function reportDays(raw: string | null): number {
 }
 
 /** The request's JSON body: at most HTTP.maxBodyBytes, also when it is streamed without a Content-Length. */
-export async function readJsonBody(request: Request): Promise<unknown> {
+export async function readJsonBody(request: Request, maxBytes: number = HTTP.maxBodyBytes): Promise<unknown> {
   const len = Number(request.headers.get('content-length') ?? '0')
-  if (len > HTTP.maxBodyBytes) throw bad('Body too large')
-  const text = await readText(request, HTTP.maxBodyBytes)
+  if (len > maxBytes) throw bad('Body too large')
+  const text = await readText(request, maxBytes)
   try {
     return JSON.parse(text)
   } catch {
@@ -315,4 +317,58 @@ async function readText(request: Request, max: number): Promise<string> {
     at += chunk.byteLength
   }
   return new TextDecoder().decode(bytes)
+}
+
+// ─── Accounts and the ride backup ─────────────────────────────────────────────────────────────────
+
+/** POST /api/auth/google body: Google's code (letters, digits, / _ . -), the PKCE verifier (RFC 7636) and the redirect URI. */
+export function authGoogleRequest(body: unknown): AuthGoogleRequest {
+  if (!isObj(body)) throw bad('Invalid body')
+  const { code, codeVerifier, redirectUri } = body
+  if (typeof code !== 'string' || !/^[A-Za-z0-9/_.-]{10,512}$/.test(code)) throw bad('Invalid code')
+  if (typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) throw bad('Invalid code verifier')
+  if (!validRedirectUri(redirectUri)) throw bad('Invalid redirect URI')
+  return { code, codeVerifier, redirectUri }
+}
+
+const SESSION_TOKEN_RE = /^v1\.[0-9a-f]{64}\.[A-Za-z0-9_-]{24}\.[A-Za-z0-9_-]{43}$/
+const sessionToken = (v: unknown): string => {
+  if (typeof v !== 'string' || !SESSION_TOKEN_RE.test(v)) throw new AppError('unauthorized', 'Signed out', { status: 401 })
+  return v
+}
+
+/** POST /api/auth/signout and /api/account/delete body. */
+export function sessionRequest(body: unknown): SessionRequest {
+  if (!isObj(body)) throw bad('Invalid body')
+  return { token: sessionToken(body.token) }
+}
+
+const RIDE_ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/
+/** Before this no ride was recorded by the app (a change time earlier than it is a broken clock). */
+const EARLIEST_MS = Date.UTC(2025, 0, 1)
+
+/**
+ * POST /api/rides/sync body. A change that isn't a valid finished ride (or deletion) is left out rather than refusing the
+ * request: one bad record must not stop a device's other rides from being backed up. A change time ahead of the server's
+ * clock (beyond ACCOUNT.clockSkewMs) is brought back to it, so a phone set to next year can't win every later edit.
+ */
+export function ridesSyncRequest(body: unknown, nowMs: number): RidesSyncRequest {
+  if (!isObj(body)) throw bad('Invalid body')
+  const session = sessionToken(body.token)
+  const cursor = body.cursor
+  if (typeof cursor !== 'number' || !Number.isInteger(cursor) || cursor < 0 || cursor > Number.MAX_SAFE_INTEGER) throw bad('Invalid cursor')
+  if (!Array.isArray(body.changes) || body.changes.length > ACCOUNT.pushMaxRides) throw bad('Invalid changes')
+  const changes: RideChange[] = []
+  for (const c of body.changes) {
+    if (!isObj(c) || typeof c.id !== 'string' || !RIDE_ID_RE.test(c.id)) continue
+    if (typeof c.updatedAtMs !== 'number' || !Number.isFinite(c.updatedAtMs) || c.updatedAtMs < EARLIEST_MS) continue
+    const updatedAtMs = Math.min(Math.round(c.updatedAtMs), nowMs + ACCOUNT.clockSkewMs)
+    if (c.ride === null) {
+      changes.push({ id: c.id, updatedAtMs, ride: null })
+      continue
+    }
+    const ride = validateRide(c.ride)
+    if (ride && ride.id === c.id && ride.endedAtMs !== null) changes.push({ id: c.id, updatedAtMs, ride })
+  }
+  return { token: session, cursor, changes }
 }

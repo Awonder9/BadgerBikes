@@ -51,6 +51,8 @@ export function SettingsPanel() {
   // "Prefer e-bikes" only means something where there are both kinds.
   const mixedFleet = !!snapshot && fleetComposition(snapshot.stations) === 'mixed'
   const update = (patch: Partial<Settings>) => useAppStore.getState().updateSettings(patch)
+  // This server offers the ride backup (the storage note says where the rides go then).
+  const backup = !!useMeta()?.googleClientId
   const { t } = useI18n()
   return (
     <section aria-label={t.settings} className="space-y-5 px-4 pb-6">
@@ -157,7 +159,10 @@ export function SettingsPanel() {
             <span className="text-sm text-muted">{APP.instagram.handle}</span>
           </a>
         )}
-        <p className="px-4 py-3 text-sm text-muted">{isNativeApp() ? t.storageNoteNative : t.storageNote}</p>
+        <p className="px-4 py-3 text-sm text-muted">
+          {isNativeApp() ? t.storageNoteNative : t.storageNote}
+          {backup && !isNativeApp() && ` ${t.storageNoteBackup}`}
+        </p>
       </Group>
     </section>
   )

@@ -1,10 +1,12 @@
-// "Your rides": the rides recorded on this device, their weekly / monthly / yearly reviews (ReviewStory), and sending
-// a ride to Strava. Its own lazily loaded chunk, like the planner.
+// "Your rides": the rides recorded on this device, their weekly / monthly / yearly reviews (ReviewStory), backing them
+// up to an account (BackupCard), and sending a ride to Strava. Its own lazily loaded chunk, like the planner.
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { HISTORY, STRAVA } from '../../config'
 import { useMeta } from '../../data/hooks'
 import { useHistoryStore } from '../../history/historyStore'
+import { useAccountStore } from '../../account/accountStore'
+import { AccountNotice, BackupCard } from '../account/BackupCard'
 import { buildReview, nextPeriod, periodContaining, previousPeriod, ridesIn, type Period, type PeriodKind } from '../../history/review'
 import { rideSecondsOf, type RideRecord } from '../../history/rides'
 import { defaultElapsedS, disconnectStrava, sendToStrava, stravaConnectUrl, useStravaStore } from '../../history/strava'
@@ -34,7 +36,9 @@ export function RidesPanel() {
     <section aria-label={t.rides.title} className="space-y-4 px-4 pb-6">
       <PanelHeader title={t.rides.title} onBack={() => useAppStore.getState().setPanel('browse')} />
       <StravaNotice />
+      <AccountNotice />
       <Reviews onPlay={setStory} />
+      <BackupCard />
       <StravaConnection />
       <div className="space-y-2">
         <h3 className="text-base font-semibold">{t.rides.history}</h3>
@@ -168,6 +172,7 @@ function StravaConnection() {
 function HistorySettings({ count }: { count: number }) {
   const recording = useHistoryStore((s) => s.recording)
   const strava = !!useMeta()?.stravaClientId
+  const backedUp = useAccountStore((s) => !!s.session)
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   return (
@@ -175,13 +180,13 @@ function HistorySettings({ count }: { count: number }) {
       <label className="flex min-h-11 items-center gap-3">
         <span className="min-w-0 flex-1 font-medium">
           {t.rides.recordRides}
-          <span className="block text-sm font-normal text-muted">{t.rides.deviceOnly(strava)}</span>
+          <span className="block text-sm font-normal text-muted">{backedUp ? t.rides.backedUp : t.rides.deviceOnly(strava)}</span>
         </span>
         <Switch checked={recording} onChange={(e) => useHistoryStore.getState().setRecording(e.target.checked)} />
       </label>
       {confirming ? (
         <div role="group" aria-label={t.rides.deleteAll} className="space-y-2">
-          <p className="text-sm">{t.rides.deleteAllConfirm(count)}</p>
+          <p className="text-sm">{backedUp ? t.rides.deleteAllConfirmBackup(count) : t.rides.deleteAllConfirm(count)}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -261,6 +266,7 @@ function RideRow({ ride, when, units, open, onToggle }: { ride: RideRecord; when
 
 function RideDetails({ ride, units }: { ride: RideRecord; units: 'imperial' | 'metric' }) {
   const { t, lang } = useI18n()
+  const backedUp = useAccountStore((s) => !!s.session)
   const [minutes, setMinutes] = useState(() => Math.round(defaultElapsedS(ride) / 60))
   // A stray tap must not lose a ride: deleting asks first.
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -286,7 +292,7 @@ function RideDetails({ ride, units }: { ride: RideRecord; units: 'imperial' | 'm
       <SendToStrava ride={ride} />
       {confirmDelete ? (
         <div role="group" aria-label={t.rides.deleteRide} className="flex flex-wrap items-center gap-2">
-          <span className="w-full">{t.rides.deleteRideConfirm}</span>
+          <span className="w-full">{backedUp ? t.rides.deleteRideConfirmBackup : t.rides.deleteRideConfirm}</span>
           <Button size="sm" variant="danger" onClick={() => useHistoryStore.getState().remove(ride.id)}>
             {t.rides.confirmDelete}
           </Button>

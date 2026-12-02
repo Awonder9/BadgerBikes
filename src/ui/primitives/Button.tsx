@@ -5,9 +5,9 @@ import { Icon, type IconName } from './Icon'
 
 /** primary: the one thing to do here; tonal: the other main choice; secondary: the rest; danger: ends or deletes
  *  (dangerQuiet: the same, not yet asked for); inverse / glass: the main and other action on a brand-colored or dark
- *  card; starred: a favorite; bare: the colors around it. Colors come from here, never from className: of two color utilities on one element the
+ *  card; starred: a favorite; google: "Sign in with Google" (Google's own button colors, its branding rules); bare: the colors around it. Colors come from here, never from className: of two color utilities on one element the
  *  one later in the stylesheet wins, whatever their order in the list. */
-type Variant = 'primary' | 'tonal' | 'secondary' | 'ghost' | 'danger' | 'dangerQuiet' | 'inverse' | 'glass' | 'starred' | 'bare'
+type Variant = 'primary' | 'tonal' | 'secondary' | 'ghost' | 'danger' | 'dangerQuiet' | 'inverse' | 'glass' | 'starred' | 'google' | 'bare'
 type Size = 'sm' | 'md' | 'lg' | 'nav'
 
 const VARIANTS: Record<Variant, string> = {
@@ -20,6 +20,7 @@ const VARIANTS: Record<Variant, string> = {
   inverse: 'bg-white text-brand-900 hover:bg-white/90 active:bg-white/80 disabled:bg-white/20 disabled:text-white',
   glass: 'bg-white/20 text-white hover:bg-white/30 active:bg-white/40',
   starred: 'bg-transparent text-amber-600 hover:bg-field active:bg-field-press dark:text-amber-400 [&_path]:fill-current',
+  google: 'border border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2] active:bg-[#e8e8e8] dark:border-[#8e918f] dark:bg-[#131314] dark:text-[#e3e3e3] dark:hover:bg-[#1f1f20] dark:active:bg-[#2a2a2b]',
   bare: 'bg-transparent hover:bg-current/10 active:bg-current/15',
 }
 

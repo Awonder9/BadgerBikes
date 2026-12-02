@@ -15,6 +15,9 @@ export const ENDPOINTS = {
   openMeteo: 'https://api.open-meteo.com',
   /** Strava API (rides sent to Strava; the Worker holds the app's client secret). */
   strava: 'https://www.strava.com',
+  /** Google sign-in for the ride backup: the rider's browser goes to the first; the Worker swaps the code at the second. */
+  googleAuth: 'https://accounts.google.com/o/oauth2/v2/auth',
+  googleToken: 'https://oauth2.googleapis.com/token',
 } as const
 
 export const APP = {
@@ -22,7 +25,7 @@ export const APP = {
   repoUrl: 'https://github.com/Awonder9/BadgerBikes',
   /** Identifies the app to upstream services (FOSSGIS/Photon usage policies require it). */
   // Forks: change repoUrl (and so this) to your own repository.
-  userAgent: 'badger-bikes/2.0 (+https://github.com/Awonder9/BadgerBikes)',
+  userAgent: 'badger-bikes/2.1 (+https://github.com/Awonder9/BadgerBikes)',
   language: 'en-US',
   /** City used when the rider's approximate location is not near any BCycle system. */
   defaultSystemId: 'bcycle_madison',
@@ -647,4 +650,43 @@ export const STRAVA = {
   brandColor: '#FC5200',
   maxNameLength: 120,
   maxDescriptionLength: 1_000,
+} as const
+
+/**
+ * Accounts and the ride backup (docs/ARCHITECTURE.md §8d): Google sign-in, then the device's ride history is kept in step
+ * with the account's copy on the server. Off unless the Worker has GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and AUTH_SECRET.
+ */
+export const ACCOUNT = {
+  /** Only who the rider is: an account id and the email address (shown on the device only, never stored on the server). */
+  scope: 'openid email',
+  /** Where Google sends the rider back (a page path, so it is the same on every site this app is served from). */
+  callbackPath: '/auth/google',
+  /** A sign-in started longer ago than this (its `state`) is refused on the way back. */
+  stateMaxAgeMs: 15 * 60_000,
+  /** A session not used for this long ends (each use extends it). */
+  sessionIdleMs: 180 * 86_400_000,
+  /** Signed-in devices per account; signing in on one more ends the least recently used. */
+  maxSessions: 10,
+  /** Rides per sync request the device sends, and the request's size limit (a route line can be ~40 kB). */
+  pushMaxRides: 100,
+  pushMaxBytes: 400_000,
+  /** Largest sync request the Worker reads (over pushMaxBytes: the other fields and JSON overhead). */
+  maxSyncBodyBytes: 480_000,
+  /** Changes per sync answer; the device asks again while there are more. */
+  pullPageSize: 200,
+  /** A sync runs this long after the history last changed (a ride edited twice is sent once). */
+  debounceMs: 3_000,
+  /** Coming back to the app syncs at most this often. */
+  resyncAfterMs: 60_000,
+  /** A failed sync is retried after this long (doubling, up to retryMaxMs). */
+  retryMs: 15_000,
+  retryMaxMs: 10 * 60_000,
+  /** Deleted rides remembered on the device until the server has them (deleting thousands keeps the newest). */
+  maxPendingDeletes: 5_000,
+  /** Deleted rides the server keeps as markers (so other devices delete them too); beyond this the oldest are forgotten. */
+  maxServerDeletes: 10_000,
+  /** A ride's last-changed time may be this far ahead of the server's clock (phones' clocks drift). */
+  clockSkewMs: 10 * 60_000,
+  /** Google's sign-in page asks the rider to pick an account every time (a shared computer, a second account). */
+  prompt: 'select_account',
 } as const

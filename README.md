@@ -75,6 +75,12 @@ and January. The app can't record GPS while Google Maps is in front, so a ride i
 the ride timer to when you end it in the app (or the route's riding time, marked "~", when it never saw you dock —
 you can correct it). You can turn recording off (*Record my rides*), delete a ride, or delete them all.
 
+**Back up your rides** (optional) — *Sign in with Google* in Your rides and the ride history is kept with your account
+on the app's server, so it survives clearing the browser's data and follows you to another phone or computer: rides,
+edits and deletions on one device reach the others. Google only confirms who you are; it never sees your rides, and the
+server stores neither your email address nor your Google ID (the account is filed under a one-way code). *Delete my
+backup* deletes the account and every ride in it. Website only for now (not in the iOS/Android apps).
+
 **Send to Strava** (switched off for now: Strava limits who can connect to a new app) — once connected (*Connect with Strava* in Your rides), a ride can be sent to Strava as an
 activity, named and marked as a commute if you like. Its map is the route as planned, with times spread over the
 ride, and its description says so: it isn't a recorded GPS track.
@@ -92,8 +98,9 @@ available, the app says so instead of offering to plan a ride. It reads that fro
 when stations reopen (`SEASON` in `src/config.ts` lists the cities known to close for winter).
 
 If the free routing server is busy, the app says so and asks you to try again in a few seconds.
-Saved places, recents, the current ride and your ride history live in the browser on that device only (a ride
-leaves it only if you send it to Strava, when that is switched on). The app sends anonymous
+Saved places, recents, the current ride and your ride history live in the browser on that device only — unless you
+sign in to back your rides up (then they are also kept with your account), or send a ride to Strava when that is
+switched on. What goes where: [the privacy page](https://badgerbikes.app/privacy) (`public/privacy.html`). The app sends anonymous
 usage counts (no identifier or location) for the operator's dashboard; Do Not Track or Global Privacy
 Control turns them off.
 
@@ -134,6 +141,22 @@ STRAVA_CLIENT_ID` and `npx wrangler secret put STRAVA_CLIENT_SECRET` (and both i
 the Strava parts of the app stay hidden. A new Strava app accepts only its owner's account ("single player mode")
 until you raise its athlete capacity in Strava's API settings (10 athletes) or Strava reviews it (more than 10). The
 Worker only exchanges tokens and forwards uploads; it stores nothing.
+
+**Ride backup (optional):** Google sign-in for backing rides up.
+1. In [Google Cloud Console](https://console.cloud.google.com/), make a project, then *Google Auth Platform* →
+   *Branding*: app name, support email, your site as home page, `https://<your domain>/privacy` as the privacy policy and `https://<your domain>/terms` as the terms of service,
+   your domain as an authorized domain (verify it in Google Search Console). *Data access*: the scopes `openid` and
+   `.../auth/userinfo.email` only (no review needed for these).
+2. *Clients* → *Create client* → *Web application*, with authorized redirect URIs `https://<your domain>/auth/google`
+   and `http://localhost:5173/auth/google`.
+3. `npm run auth-secret` prints an `AUTH_SECRET`. Then `npx wrangler secret put GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+   and `AUTH_SECRET` (and the three in `.dev.vars` locally). Set `AUTH_SECRET` once: backups are filed under it, so
+   changing it makes all of them unreachable.
+4. While the app is in *Testing* on Google's *Audience* page, only the test users listed there can sign in; *Publish
+   app* opens it to everyone.
+
+Without the three secrets the sign-in stays hidden. The Worker stores the rides in a `RideVault` Durable Object per
+account; nothing else needs setting up.
 
 **Usage dashboard:** `https://<your domain>/analytics` (badgerbikes.app/analytics) shows unique users
 (today, 7, 30 and 90 days, all time), who is using the app now, new vs returning users, routes planned and

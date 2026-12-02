@@ -1,9 +1,12 @@
 // HTTP layer for /api/* (and the apps' /.well-known/* link files). Dependencies are injected so handlers are
 // testable in Node.
-import { APP, BIKE_ROUTING, LOOP, NATIVE_APP } from '../src/config'
+import { ACCOUNT, APP, BIKE_ROUTING, LOOP, NATIVE_APP } from '../src/config'
 import {
   API_PATHS,
   NEAREST_SYSTEM,
+  type AuthGoogleResponse,
+  type RideChange,
+  type RidesSyncResponse,
   type LocateResponse,
   type LoopResponse,
   type MetaResponse,
@@ -30,12 +33,24 @@ import type { fetchWeather as FetchWeather } from '../src/weather/openMeteo'
 import { appLinksResponse, type AppLinkIds } from './appLinks'
 import { stravaRevokeRequest, stravaTokenRequest, stravaUploadRequest, stravaUploadStatusRequest } from './validate'
 import { stravaRevoke, stravaToken, stravaUpload, stravaUploadStatus, type StravaApp } from './strava'
+import { accountKey, googleSignIn, requireSession, signSession, signedOut, type GoogleApp } from './auth'
+import { authGoogleRequest, ridesSyncRequest, sessionRequest } from './validate'
 import { geocodeQuery, latLonParams, loopRequest, pushCancelRequest, pushRideRequest, readJsonBody, reportDays, requireSystem, routeDetailsRequest, routeRequest, usageRequest } from './validate'
 
 /** One device's background ride alerts (the RideAlerts Durable Object's RPC methods). */
 export interface RideAlertsRpc {
   schedule(req: PushRideRequest): Promise<void>
   cancel(): Promise<void>
+}
+
+/** One account's ride backup and signed-in devices (the RideVault Durable Object's RPC methods, worker/rideVaultCore.ts). */
+export interface RideVaultRpc {
+  createSession(): Promise<string>
+  signOut(session: string): Promise<void>
+  /** False: the session had ended. */
+  deleteAccount(session: string): Promise<boolean>
+  /** Null: the session had ended. */
+  sync(session: string, cursor: number, changes: RideChange[]): Promise<RidesSyncResponse | null>
 }
 
 /** The anonymous usage counts (the Usage Durable Object's RPC methods). */
@@ -57,9 +72,11 @@ export interface AppDeps {
   contactEmail: string | null
   version: string
   /** Per-client limits; undefined → unlimited. */
-  limiters?: { route?: RateLimit; geocode?: RateLimit; push?: RateLimit; usage?: RateLimit; strava?: RateLimit }
+  limiters?: { route?: RateLimit; geocode?: RateLimit; push?: RateLimit; usage?: RateLimit; strava?: RateLimit; account?: RateLimit }
   /** "Send to Strava": the deployment's Strava app (client secret); null/undefined → the feature is off. */
   strava?: StravaApp | null
+  /** Accounts and the ride backup: Google sign-in and each account's RideVault; null/undefined → the feature is off. */
+  accounts?: { google: GoogleApp; vault: (account: string) => RideVaultRpc } | null
   /** Background ride alerts (Web Push); null when this deployment has no VAPID keys. */
   push?: { publicKey: string; rideAlerts: (endpoint: string) => Promise<RideAlertsRpc> } | null
   /** Anonymous usage counts; null/undefined → not counted. */
@@ -174,7 +191,7 @@ export function createApp(deps: AppDeps) {
     if (p.startsWith('/.well-known/')) return (method === 'GET' && appLinksResponse(p, deps.appLinks)) || new Response(null, { status: 404 })
     if (p === API_PATHS.health) return json({ ok: true, service: 'badger-bikes', time: new Date(deps.now()).toISOString() })
     if (p === API_PATHS.meta)
-      return json({ contactEmail: deps.contactEmail, version: deps.version, pushPublicKey: deps.push?.publicKey ?? null, stravaClientId: deps.strava?.clientId ?? null } satisfies MetaResponse)
+      return json({ contactEmail: deps.contactEmail, version: deps.version, pushPublicKey: deps.push?.publicKey ?? null, stravaClientId: deps.strava?.clientId ?? null, googleClientId: deps.accounts?.google.clientId ?? null } satisfies MetaResponse)
 
     if (p.startsWith('/api/strava/') && method === 'POST') {
       await limit(deps.limiters?.strava, request)
@@ -191,6 +208,30 @@ export function createApp(deps: AppDeps) {
         await stravaRevoke(deps.upstream, app, stravaRevokeRequest(body).token, signal)
         return json({ ok: true } satisfies OkResponse)
       }
+    }
+
+    if ((p === API_PATHS.authGoogle || p === API_PATHS.authSignOut || p === API_PATHS.accountDelete || p === API_PATHS.ridesSync) && method === 'POST') {
+      await limit(deps.limiters?.account, request)
+      const accounts = deps.accounts
+      if (!accounts) throw new AppError('not_found', 'Accounts are not set up on this server')
+      const { google } = accounts
+      if (p === API_PATHS.authGoogle) {
+        const identity = await googleSignIn(deps.upstream, google, authGoogleRequest(await readJsonBody(request)), deps.now(), signal)
+        const account = await accountKey(google.authSecret, identity.sub)
+        const session = await accounts.vault(account).createSession()
+        return json({ token: await signSession(google.authSecret, account, session), email: identity.email } satisfies AuthGoogleResponse)
+      }
+      if (p === API_PATHS.ridesSync) {
+        const req = ridesSyncRequest(await readJsonBody(request, ACCOUNT.maxSyncBodyBytes), deps.now())
+        const { account, session } = await requireSession(google, req.token)
+        const res = await accounts.vault(account).sync(session, req.cursor, req.changes)
+        if (!res) throw signedOut()
+        return json(res satisfies RidesSyncResponse)
+      }
+      const { account, session } = await requireSession(google, sessionRequest(await readJsonBody(request)).token)
+      if (p === API_PATHS.authSignOut) await accounts.vault(account).signOut(session)
+      else if (!(await accounts.vault(account).deleteAccount(session))) throw signedOut()
+      return json({ ok: true } satisfies OkResponse)
     }
 
     if ((p === API_PATHS.pushRide || p === API_PATHS.pushCancel) && method === 'POST') {
