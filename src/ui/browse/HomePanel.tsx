@@ -176,8 +176,8 @@ export function BrowsePanel() {
           {t.justRide.title}
         </Button>
       </div>
-      <NearbyDocks />
       <NearestButtons />
+      <NearbyDocks />
       <RidesEntry />
       {starredStations.length > 0 && (
         <section>
