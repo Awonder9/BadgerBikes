@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { GEOCODE } from '../../config'
 import { useStationsSnapshot } from '../../data/hooks'
 import { searchStations } from '../../data/stationSearch'
+import { getSystem, placesForCity } from '../../data/systems'
 import { normalizeQuery, useGeocodeSearch } from '../../geocode/hooks'
 import { useI18n } from '../../i18n/useT'
 import { useLocationStore } from '../../location/locationStore'
@@ -40,7 +41,9 @@ export function usePlaceOptions(q: string, typed: boolean): { options: PlaceOpti
     const query = q.trim()
     if (!query) {
       for (const s of saved.filter((p) => p.systemId === systemId)) out.push({ key: `saved:${s.id}`, icon: s.icon, title: s.icon === 'home' ? t.home : s.icon === 'work' ? t.work : s.place.name, detail: s.icon === 'star' ? s.place.detail : s.place.name, place: s.place })
-      for (const [i, r] of recent.entries()) out.push({ key: `recent:${i}`, icon: 'clock', title: r.kind === 'myLocation' ? t.myLocation : r.name, detail: r.detail, place: r })
+      // Recents are kept across cities: only this city's.
+      const here = placesForCity(recent, getSystem(systemId), snapshot ? (id) => snapshot.byId.has(id) : undefined)
+      for (const [i, r] of here.entries()) out.push({ key: `recent:${i}`, icon: 'clock', title: r.kind === 'myLocation' ? t.myLocation : r.name, detail: r.detail, place: r })
       return out
     }
     if (snapshot) {

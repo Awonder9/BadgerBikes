@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { RIDE } from '../../config'
 import { useStationsSnapshot } from '../../data/hooks'
+import { getSystem, placesForCity } from '../../data/systems'
 import { useI18n } from '../../i18n/useT'
 import { bikeMix, formatDistance, formatDuration } from '../../lib/format'
 import { kNearest } from '../../lib/geo'
@@ -230,10 +231,12 @@ function StartFromPlace({ plan, partySize, units }: { plan: RidePlan; partySize:
 /** One-tap destinations: saved places (Home, Work, starred), then recent ones. Stored on this device. */
 function QuickDestinations() {
   const { systemId, saved, recent } = useAppStore(useShallow((s) => ({ systemId: s.systemId, saved: s.savedPlaces, recent: s.recentPlaces })))
+  const { snapshot } = useStationsSnapshot(systemId)
   const { t } = useI18n()
   const chips: Array<{ key: string; icon: 'home' | 'work' | 'star' | 'clock'; label: string; place: Place }> = []
   for (const s of saved.filter((p) => p.systemId === systemId)) chips.push({ key: `s:${s.id}`, icon: s.icon, label: s.icon === 'home' ? t.home : s.icon === 'work' ? t.work : s.label, place: s.place })
-  for (const [i, r] of recent.entries()) {
+  // Recents are kept across cities: only this city's.
+  for (const [i, r] of placesForCity(recent, getSystem(systemId), snapshot ? (id) => snapshot.byId.has(id) : undefined).entries()) {
     if (chips.some((c) => c.place.name === r.name)) continue
     chips.push({ key: `r:${i}`, icon: 'clock', label: r.name, place: r })
   }

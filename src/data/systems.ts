@@ -46,6 +46,15 @@ export const withinReach = (sys: BcycleSystem, coord: LngLat): boolean => bboxCo
 /** Within reach of any BCycle city's stations (a dropped pin worth naming). */
 export const nearAnySystem = (coord: LngLat, systems: readonly BcycleSystem[] = SYSTEMS): boolean => systems.some((s) => withinReach(s, coord))
 
+/**
+ * The places this city can use, of places kept across cities (recent destinations): within reach of its stations, and a
+ * dock only when it is one of its own (`hasStation`, once its stations are known) — another city's dock id opens nothing.
+ */
+export function placesForCity<P extends { coord: LngLat; stationId?: string }>(places: readonly P[], sys: BcycleSystem | null, hasStation?: (id: string) => boolean): P[] {
+  if (!sys) return []
+  return places.filter((p) => withinReach(sys, p.coord) && (!p.stationId || !hasStation || hasStation(p.stationId)))
+}
+
 
 /**
  * The active system serving `coord`: its station area (bbox) padded by SYSTEM_DETECT.maxDistanceMeters,

@@ -4,14 +4,20 @@ import type { RideChange } from '../src/api/contract'
 import type { RideRecord } from '../src/history/rides'
 import { RideVaultCore, type VaultStorage } from './rideVaultCore'
 
-/** Durable Object KV storage in memory: keys listed in order, at most 128 keys per put or delete (like the real one). */
+/**
+ * Durable Object KV storage in memory: keys listed in order, at most 128 keys per get, put or delete (like Cloudflare's;
+ * workerd on a computer doesn't enforce it, so only this fake catches a read of a whole page at once).
+ */
 function memoryVaultStorage(): VaultStorage & { map: Map<string, unknown> } {
   const map = new Map<string, unknown>()
   const copy = <T>(v: T): T => (v === undefined ? v : (structuredClone(v) as T))
   return {
     map,
     get: (async (k: string | string[]) => {
-      if (Array.isArray(k)) return new Map(k.filter((key) => map.has(key)).map((key) => [key, copy(map.get(key))]))
+      if (Array.isArray(k)) {
+        if (k.length > 128) throw new Error('too many keys in one get')
+        return new Map(k.filter((key) => map.has(key)).map((key) => [key, copy(map.get(key))]))
+      }
       return copy(map.get(k))
     }) as VaultStorage['get'],
     async put(entries) {
@@ -123,7 +129,40 @@ describe('the ride backup (RideVault)', () => {
     expect([...storage.map.keys()].filter((k) => k.startsWith('q:'))).toHaveLength(1)
   })
 
-  it('answers a long history a page at a time', async () => {
+  it('numbers a ride named twice in one request once, by its latest change', async () => {
+    const { core, storage } = vault()
+    const a = await core.createSession()
+    const b = await core.createSession()
+    await core.sync(a, 0, [put(ride('r', { meters: 1000 }), T0 + 1), put(ride('r', { meters: 3000 }), T0 + 9), put(ride('r', { meters: 2000 }), T0 + 5)])
+    expect([...storage.map.keys()].filter((k) => k.startsWith('q:'))).toHaveLength(1)
+    const got = await core.sync(b, 0, [])
+    expect(got?.changes).toEqual([{ id: 'r', updatedAtMs: T0 + 9, ride: ride('r', { meters: 3000 }) }])
+  })
+
+  it('writes a sync’s changes as one batch: every storage call is made before any is awaited', async () => {
+    const { core, storage } = vault()
+    const a = await core.createSession()
+    // Storage calls that finish a tick later, counting how many were pending at once.
+    let pending = 0
+    let most = 0
+    const slow =
+      <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+      async (...args: A): Promise<R> => {
+        pending++
+        most = Math.max(most, pending)
+        await new Promise((r) => setTimeout(r, 0))
+        pending--
+        return fn(...args)
+      }
+    storage.put = slow(storage.put.bind(storage))
+    storage.delete = slow(storage.delete.bind(storage))
+    // 100 rides: 200 keys and the counter, more than one put takes.
+    await core.sync(a, 0, Array.from({ length: ACCOUNT.pushMaxRides }, (_, i) => put(ride(`r${i}`), T0 + i)))
+    expect(most).toBeGreaterThanOrEqual(2)
+    expect([...storage.map.keys()].filter((k) => k.startsWith('r:'))).toHaveLength(ACCOUNT.pushMaxRides)
+  })
+
+  it('answers a long history a page at a time (a page names more rides than one storage read takes)', async () => {
     const { core } = vault()
     const a = await core.createSession()
     const b = await core.createSession()
@@ -161,6 +200,34 @@ describe('the ride backup (RideVault)', () => {
     expect(seen.get('r0')?.ride).toBeNull()
     expect(seen.get('r1')?.ride).toBeNull()
     expect(seen.get('r2')?.ride).not.toBeNull()
+  })
+
+  it('keeps route lines on the newest HISTORY.maxRidesWithLine rides only, like a device (bounded storage and downloads)', async () => {
+    const { core, storage } = vault()
+    const a = await core.createSession()
+    const line = '_p~iF~ps|U_ulLnnqC_mqNvxq`@'
+    const n = HISTORY.maxRidesWithLine + 60
+    for (let i = 0; i < n; i += ACCOUNT.pushMaxRides) {
+      const batch = Array.from({ length: Math.min(ACCOUNT.pushMaxRides, n - i) }, (_, j) => put(ride(`r${i + j}`, { startedAtMs: T0 + (i + j) * 1000, endedAtMs: T0 + (i + j) * 1000 + 600_000, line }), T0 + i + j))
+      await core.sync(a, 0, batch)
+    }
+    const stored = [...storage.map.entries()].filter(([k]) => k.startsWith('r:')) as Array<[string, { seq: number; ride: RideRecord }]>
+    expect(stored.filter(([, r]) => r.ride.line).length).toBe(HISTORY.maxRidesWithLine)
+    // The oldest lost their line; the newest kept it.
+    expect(stored.find(([k]) => k === 'r:r0')?.[1].ride.line).toBeNull()
+    expect(stored.find(([k]) => k === `r:r${n - 1}`)?.[1].ride.line).toBe(line)
+    // Quietly: no new change for any ride (every ride is still listed once, at the change it was sent with).
+    const b = await core.createSession()
+    let cursor = 0
+    let listed = 0
+    for (;;) {
+      const page = await core.sync(b, cursor, [])
+      listed += page!.changes.length
+      cursor = page!.cursor
+      if (!page!.more) break
+    }
+    expect(listed).toBe(n)
+    expect(cursor).toBe(n)
   })
 
   it('signs devices out: by sign-out, after ACCOUNT.sessionIdleMs unused, and beyond ACCOUNT.maxSessions', async () => {

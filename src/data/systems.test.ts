@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { getSystem, nearestSystem, SYSTEM_IDS, SYSTEMS } from './systems'
+import type { Place } from '../types'
+import { getSystem, nearestSystem, placesForCity, SYSTEM_IDS, SYSTEMS } from './systems'
+
+describe('recent places in another city', () => {
+  const madison = getSystem('bcycle_madison')
+  const capitol: Place = { kind: 'search', name: 'State Capitol', coord: [-89.384, 43.0747] }
+  const madisonDock: Place = { kind: 'station', name: 'Union South', coord: [-89.4079, 43.0717], stationId: 'bcycle_madison_1' }
+  const denver: Place = { kind: 'search', name: 'Union Station', coord: [-105.0001, 39.7527] }
+  const denverDock: Place = { kind: 'station', name: 'Larimer', coord: [-104.997, 39.749], stationId: 'bcycle_denver_9' }
+
+  it('are offered only where they can be ridden to, and docks only in their own city', () => {
+    expect(placesForCity([capitol, denver, madisonDock, denverDock], madison)).toEqual([capitol, madisonDock])
+    // Once the city's stations are known, a dock must be one of them.
+    expect(placesForCity([capitol, madisonDock], madison, (id) => id === 'bcycle_madison_2')).toEqual([capitol])
+    expect(placesForCity([capitol], null)).toEqual([])
+  })
+})
 
 describe('systems registry', () => {
   it('loads validated systems with finite geometry', () => {

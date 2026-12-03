@@ -47,7 +47,7 @@ cleared, since it belongs to the old city's stations).
    because switching to Google Maps can reload the page.
 5. **Share a ride**: link with start dock, destination and route option (Web Share or clipboard).
 6. **Search**: local station match + Photon places; saved places (Home/Work/starred) and recents (clearable
-   in Settings).
+   in Settings; kept across cities, each city offers only its own: `placesForCity`).
 7. **Install tip**: how to add the app to the home screen (this phone's steps; on a computer it asks which phone),
    offered once, after the rider has opened a dock or planned a route and is back on the map — never first, mid-ride,
    in an installed app or the native apps.
@@ -386,7 +386,10 @@ replaces the destination, which would also clear the ride timer and opened parts
 the ride screen too. While a BCycle ride is under way (`rideUnderWay`: a part opened or the timer started), that
 card's *Ride here* — and a dropped pin's (a long press, or a saved place's marker) — is a Google
 Maps bike link from the rider's position, like the replacement docks', instead of a new plan (which would start
-from the first dock and clear the timer). The first ride in a city asks which pass the rider has (only when its
+from the first dock and clear the timer). Their *Start here* waits for the ride to end (disabled, with why: a new start
+clears the timer and alerts too), and on the home panel, which stays reachable mid-ride, a searched or saved place opens
+its card instead of a plan, and *Just ride* shows the ride under way (`rideActions.ts`; the same locks as the planner's:
+on the bike kept from a trip's last leg, before its first link, a new destination keeps the timer and is allowed). The first ride in a city asks which pass the rider has (only when its
 passes include different times; `passChoiceMatters`), so the timer warns at the right moment.
 - ***I re-docked*** (`redockAlongWay`, ride screen while a timer runs): the rider docked at a dock the plan
   didn't stop at and took a bike again — say on the bike kept from an earlier trip leg. Only `rideStartedAtMs`
@@ -581,7 +584,11 @@ it (`setDestination` clears `loop`); a new start keeps it and plans its end agai
   arrives; `LoadingScreen.tsx` replaces it on the first render with the same layout (status lines reserve two
   lines in every language, so nothing shifts) and stays until the first snapshot.
 - **Startup order**: the first station request leaves before React renders; maplibre and the ride planner
-  (`RidePlannerPanel`, its own chunk) load on demand. Work that can wait starts once the first counts are in and
+  (`RidePlannerPanel`, its own chunk) load on demand. English text is part of the startup code; each Chinese script is
+  a chunk of its own (~12 kB gzipped), loaded before the first render only for riders who read it (`loadMessages` in
+  `src/i18n/useT.ts`, called by `main.tsx`), or when picked in Settings (English shows while it loads). The Worker
+  uses the full table (`src/i18n/index.ts`), which the app must not import: it would put every language back into
+  the startup code. Work that can wait starts once the first counts are in and
   the map has drawn (`src/map/mapSettled.ts`), or `UI.deferredStartMaxMs` at the latest (`AfterStartup` in
   `AppShell.tsx`): the service worker is registered then — its precache (~2 MB) would otherwise download the map
   runtime a second time alongside the page on a first visit; registered later it reads those files from the
@@ -735,8 +742,14 @@ back from its page yet). Recording, reviews and the history on the device work t
   deletion marker, with the change number it was last written at and its `updatedAtMs`; `q:<change number>` → ride
   id (one per ride: the old one is deleted when it changes again); `s:<session>`; `meta` (last change number, counts).
   Bounded like the device: over `HISTORY.maxRides` rides the oldest become deletions (devices drop them anyway), over
-  `ACCOUNT.maxServerDeletes` markers the oldest are forgotten. "Signed out" is answered as null/false, not thrown: an
-  error's details don't survive a Durable Object call.
+  `ACCOUNT.maxServerDeletes` markers the oldest are forgotten, and only the newest `HISTORY.maxRidesWithLine` rides keep
+  their route line (`meta.lined`; trimmed once 50 more have one, quietly — same change number: devices dropped those lines
+  already). A line is most of a ride's size, so this keeps an account to a few MB (at worst ~19 MB, not 2,000 × 40 kB)
+  and a new device from downloading lines it would drop. "Signed out" is answered as null/false, not thrown: an
+  error's details don't survive a Durable Object call. Storage takes at most 128 keys per get, put or delete on
+  Cloudflare (workerd on a computer doesn't enforce it; the tests' fake storage does), so reads and writes go in batches;
+  a sync's writes are all issued before any is awaited, which the object's storage commits as one (write coalescing), so
+  the change counter never falls behind the change list. A ride named twice in one request counts once, by its latest change.
 - **Sync** (`POST /api/rides/sync { token, cursor, changes }` → `{ cursor, changes, more }`): the device sends at most
   `ACCOUNT.pushMaxRides` changes (and `pushMaxBytes`), oldest first; each is `{ id, updatedAtMs, ride | null }`. Of two
   versions of a ride the later change wins (`updatedAtMs`; the server brings times beyond `ACCOUNT.clockSkewMs` ahead of
@@ -745,11 +758,14 @@ back from its page yet). Recording, reviews and the history on the device work t
   plus the server's version of every change it refused (a phone whose clock runs slow must not keep a losing copy).
   Invalid records are left out, not refused (`validateRide` on both sides), so one bad ride can't stop a backup.
 - **On the device** (`historyStore` + `syncCore.ts`, pure): every change of a ride stamps `changed[id]` (strictly
-  increasing, so two edits in one millisecond stay two); a deletion moves it to `deleted[id]` (at most
-  `ACCOUNT.maxPendingDeletes`); *Delete all rides* deletes them from the backup too (its confirmation says so when
-  signed in). The ride being recorded is never sent until it ends, nor replaced by the server's copy; a ride dropped as
-  a mis-tap was never sent. A server change older than the device's own pending change of that ride loses. Signing in
-  marks every finished ride to send (stamped with its end, so an edit made since on another device wins).
+  increasing, so two edits in one millisecond stay two); while signed in (`backup`, set by signing in or a sync starting,
+  cleared by signing out) a deletion moves it to `deleted[id]` (at most `ACCOUNT.maxPendingDeletes`), and *Delete all
+  rides* deletes them from the backup too (its confirmation says so). Signed out, a deletion leaves this device only:
+  nothing is kept for an account signed in later (the backup keeps that ride, as signing out said), and no list of
+  deleted rides — their ids tell when they started — outlives *Delete all rides*. The ride being recorded is never sent
+  until it ends, nor replaced by the server's copy; a ride dropped as a mis-tap was never sent. A server change older
+  than the device's own pending change of that ride loses. Signing in marks every finished ride to send (stamped with
+  its end, so an edit made since on another device wins).
   `src/account/sync.ts` runs a sync (one at a time, rounds until nothing is pending and no page is left) at sign-in,
   `ACCOUNT.debounceMs` after the history changes, on returning to the app (at most every `ACCOUNT.resyncAfterMs`), on
   going online, and after a failure (`ACCOUNT.retryMs` doubling to `retryMaxMs`). It loads only while signed in

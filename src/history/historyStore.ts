@@ -24,8 +24,14 @@ export interface HistoryState {
   recording: boolean
   /** Rides changed on this device that the ride backup doesn't have yet: id → when (src/history/syncCore.ts). */
   changed: Record<string, number>
-  /** Rides deleted on this device that the ride backup still has: id → when. */
+  /**
+   * Rides deleted on this device that the ride backup still has: id → when. Kept only while `backup`: a deletion while
+   * signed out stays on this device (the backup keeps that ride, as signing out said), and no list of deleted rides —
+   * their ids say when they started — outlives a "Delete all rides".
+   */
   deleted: Record<string, number>
+  /** The history is kept in step with an account's ride backup (signed in): its deletions are remembered for it. */
+  backup: boolean
   add(ride: RideRecord, planKey: string, ridden: boolean): void
   update(id: string, patch: Partial<RideRecord>): void
   /** The ride being recorded follows `planKey` now (the same plan updated, or another that replaced it). */
@@ -41,8 +47,10 @@ export interface HistoryState {
   syncAcknowledge(sent: readonly RideChange[]): void
   /** Sync: other devices' changes, merged in (the later change of a ride wins). */
   syncApply(changes: readonly RideChange[]): void
-  /** Sync: signing in — every ride on the device is to go to the account. */
+  /** Sync: signing in — every ride on the device is to go to the account (deletions from before it don't). */
   syncStageAll(): void
+  /** Sync: a signed-in device's history is backed up from now on (signing in, or a session from before `backup`). */
+  syncBegin(): void
   /** Signing out: nothing more to send; `forgetRides` also takes the finished rides off this device (not off the backup). */
   syncReset(forgetRides: boolean): void
 }
@@ -69,6 +77,7 @@ export const useHistoryStore = create<HistoryState>()(
       recording: true,
       changed: {},
       deleted: {},
+      backup: false,
       add: (ride, planKey, ridden) =>
         set((s) => ({ rides: capRides([ride, ...s.rides.filter((r) => r.id !== ride.id)]), active: { id: ride.id, planKey, ridden }, changed: withChanged(s.changed, ride.id) })),
       update: (id, patch) =>
@@ -90,7 +99,7 @@ export const useHistoryStore = create<HistoryState>()(
           rides: s.rides.filter((r) => r.id !== id),
           active: s.active?.id === id ? null : s.active,
           changed: without(s.changed, id),
-          deleted: withDeleted(s.deleted, [id], stamp(s.deleted[id])),
+          deleted: s.backup ? withDeleted(s.deleted, [id], stamp(s.deleted[id])) : {},
         })),
       markSeen: (key) => set((s) => (s.seenReviews.includes(key) ? s : { seenReviews: [...s.seenReviews, key].slice(-MAX_SEEN) })),
       setRecording: (on) =>
@@ -105,29 +114,32 @@ export const useHistoryStore = create<HistoryState>()(
           active: null,
           seenReviews: [],
           changed: {},
-          deleted: withDeleted(
-            s.deleted,
-            s.rides.filter((r) => r.endedAtMs !== null).map((r) => r.id),
-            stamp(Math.max(0, ...Object.values(s.deleted))),
-          ),
+          deleted: s.backup
+            ? withDeleted(
+                s.deleted,
+                s.rides.filter((r) => r.endedAtMs !== null).map((r) => r.id),
+                stamp(Object.values(s.deleted).reduce((a, b) => Math.max(a, b), 0)),
+              )
+            : {},
         })),
       syncAcknowledge: (sent) => set((s) => acknowledge(s, sent)),
       syncApply: (changes) => set((s) => applyServerChanges(s, changes)),
-      syncStageAll: () => set((s) => ({ changed: stageAll(s) })),
+      syncStageAll: () => set((s) => ({ changed: stageAll(s), deleted: {}, backup: true })),
+      syncBegin: () => set((s) => (s.backup ? s : { backup: true })),
       syncReset: (forgetRides) =>
         set((s) => {
-          if (!forgetRides) return { changed: {}, deleted: {} }
+          if (!forgetRides) return { changed: {}, deleted: {}, backup: false }
           // The ride being recorded stays: the rider is on the bike.
           const active = s.active ? s.rides.filter((r) => r.id === s.active?.id) : []
           const at = s.active ? s.changed[s.active.id] : undefined
-          return { rides: active, seenReviews: [], changed: s.active && at !== undefined ? { [s.active.id]: at } : {}, deleted: {} }
+          return { rides: active, seenReviews: [], changed: s.active && at !== undefined ? { [s.active.id]: at } : {}, deleted: {}, backup: false }
         }),
     }),
     {
       name: STORE_KEY,
       version: 1,
       storage: createJSONStorage(() => safeStorage('local')),
-      partialize: (s) => ({ rides: s.rides, active: s.active, seenReviews: s.seenReviews, recording: s.recording, changed: s.changed, deleted: s.deleted }),
+      partialize: (s) => ({ rides: s.rides, active: s.active, seenReviews: s.seenReviews, recording: s.recording, changed: s.changed, deleted: s.deleted, backup: s.backup }),
       merge: (persisted, current) => ({ ...current, ...restoreHistory(persisted) }),
     },
   ),
@@ -153,7 +165,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** A stored history, validated record by record (a bad one is dropped, not the whole history). */
-export function restoreHistory(raw: unknown): Pick<HistoryState, 'rides' | 'active' | 'seenReviews' | 'recording' | 'changed' | 'deleted'> {
+export function restoreHistory(raw: unknown): Pick<HistoryState, 'rides' | 'active' | 'seenReviews' | 'recording' | 'changed' | 'deleted' | 'backup'> {
   const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
   const rides = capRides(Array.isArray(o.rides) ? o.rides.map(validateRide).filter((r): r is RideRecord => r !== null) : [])
   const a = o.active as { id?: unknown; planKey?: unknown; ridden?: unknown } | null | undefined
@@ -165,14 +177,16 @@ export function restoreHistory(raw: unknown): Pick<HistoryState, 'rides' | 'acti
   const kept = rides.filter((r) => r.endedAtMs !== null || r.id === active?.id)
   const seenReviews = Array.isArray(o.seenReviews) ? o.seenReviews.filter((k): k is string => typeof k === 'string' && /^(week|month|year):[0-9-]{4,10}$/.test(k)).slice(-MAX_SEEN) : []
   const ids = new Set(kept.map((r) => r.id))
+  const backup = o.backup === true
   return {
     rides: kept,
     active,
     seenReviews,
     recording: o.recording !== false,
-    // Changes of rides that are gone have nothing to send; deletions are of rides that are gone.
+    // Changes of rides that are gone have nothing to send; deletions are of rides that are gone (and only kept for a backup).
     changed: stamps(o.changed, (id) => ids.has(id)),
-    deleted: stamps(o.deleted, (id) => !ids.has(id)),
+    deleted: backup ? stamps(o.deleted, (id) => !ids.has(id)) : {},
+    backup,
   }
 }
 

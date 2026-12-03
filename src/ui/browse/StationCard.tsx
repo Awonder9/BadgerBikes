@@ -115,7 +115,8 @@ export function StationCard() {
         <AvailabilityStat kind="docks" count={docks} state={a.dockState} label={t.docksOpen(docks)} />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button size="lg" onClick={() => startRideAt(st)} disabled={a.bikeState === 'unavailable' || a.bikeState === 'none'}>
+        {/* Not mid-ride: a new start would clear the ride's timer and alerts (said below). */}
+        <Button size="lg" onClick={() => startRideAt(st)} disabled={riding || a.bikeState === 'unavailable' || a.bikeState === 'none'}>
           {t.startRideHere}
         </Button>
         {riding ? (
@@ -130,6 +131,7 @@ export function StationCard() {
           </Button>
         )}
       </div>
+      {riding && <p className="text-sm text-muted">{t.planLockedMidRide}</p>}
       <div className="flex gap-2">
         <ActionTileLink icon="walk" href={directionsFromHereUrl(st.coord, 'walking')} onClick={() => countUse('directions')} aria-label={t.directionsAria(st.name)}>
           {t.directions}

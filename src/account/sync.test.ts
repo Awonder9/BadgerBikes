@@ -33,7 +33,7 @@ const ride = (id: string, o: Partial<RideRecord> = {}): RideRecord => ({
 
 describe('syncing the ride backup', () => {
   beforeEach(() => {
-    useHistoryStore.setState({ rides: [], active: null, seenReviews: [], recording: true, changed: {}, deleted: {} })
+    useHistoryStore.setState({ rides: [], active: null, seenReviews: [], recording: true, changed: {}, deleted: {}, backup: true })
     useAccountStore.setState({ session: { token: TOKEN, email: 'rider@example.com' }, cursor: 0, lastSyncMs: null, status: 'idle', notice: null })
   })
 

@@ -239,7 +239,10 @@ function SavedPlacesSettings({ systemId }: { systemId: string }) {
   )
 }
 
-/** The recent places offered in search and as quick destinations (all cities): how many, and a way to clear them. */
+/**
+ * The recent places offered in search and as quick destinations (kept for every city; each offers its own): how many, and
+ * a way to clear them all.
+ */
 function RecentPlacesSetting() {
   const count = useAppStore((s) => s.recentPlaces.length)
   const { t } = useI18n()

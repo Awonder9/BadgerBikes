@@ -27,7 +27,7 @@ const ride = (id: string, o: Partial<RideRecord> = {}): RideRecord => ({
 })
 
 describe('the ride history on the device', () => {
-  beforeEach(() => useHistoryStore.setState({ rides: [], active: null, seenReviews: [], recording: true, changed: {}, deleted: {} }))
+  beforeEach(() => useHistoryStore.setState({ rides: [], active: null, seenReviews: [], recording: true, changed: {}, deleted: {}, backup: false }))
 
   it('can be deleted all at once, reviews seen included', () => {
     useHistoryStore.setState({ rides: [ride('a'), ride('b')], seenReviews: ['week:2026-11-16'] })
@@ -51,7 +51,7 @@ describe('the ride history on the device', () => {
   })
 
   it('remembers what changed and what was deleted, for the ride backup', () => {
-    useHistoryStore.setState({ rides: [ride('a'), ride('b')] })
+    useHistoryStore.setState({ rides: [ride('a'), ride('b')], backup: true })
     const h = () => useHistoryStore.getState()
     h().update('a', { meters: 2500 })
     expect(Object.keys(h().changed)).toEqual(['a'])
@@ -71,17 +71,37 @@ describe('the ride history on the device', () => {
   })
 
   it('signing out: forgets what was to send; removing the rides keeps the one being recorded', () => {
-    useHistoryStore.setState({ rides: [ride('a')], changed: { a: T0 }, deleted: { x: T0 } })
+    useHistoryStore.setState({ rides: [ride('a')], changed: { a: T0 }, deleted: { x: T0 }, backup: true })
     useHistoryStore.getState().add(ride('live', { startedAtMs: T0 + 3_600_000, endedAtMs: null }), 'k', true)
     useHistoryStore.getState().syncReset(true)
     expect(useHistoryStore.getState().rides.map((r) => r.id)).toEqual(['live'])
     expect(Object.keys(useHistoryStore.getState().changed)).toEqual(['live'])
-    expect(useHistoryStore.getState().deleted).toEqual({})
+    expect(useHistoryStore.getState()).toMatchObject({ deleted: {}, backup: false })
   })
 
-  it('restores only changes of rides it has and deletions of rides it doesn’t', () => {
-    const r = restoreHistory({ rides: [ride('a')], changed: { a: T0, gone: T0, 'bad id!': T0 }, deleted: { a: T0, x: T0, y: 'soon' } })
+  it('signed out, keeps no list of deleted rides: none goes to an account signed in later, nor says when they were', () => {
+    const h = () => useHistoryStore.getState()
+    useHistoryStore.setState({ rides: [ride('a'), ride('b'), ride('c')] })
+    h().remove('a')
+    h().clear()
+    expect(h()).toMatchObject({ rides: [], deleted: {} })
+    // Signing in sends the rides kept here, never deletions from before it (the backup keeps those rides).
+    useHistoryStore.setState({ rides: [ride('d')], deleted: { old: T0 } })
+    h().syncStageAll()
+    expect(h()).toMatchObject({ changed: { d: T0 + 600_000 }, deleted: {}, backup: true })
+    h().remove('d')
+    expect(Object.keys(h().deleted)).toEqual(['d'])
+    // A device signed in before deletions were tied to the backup starts remembering them when its sync starts.
+    useHistoryStore.setState({ backup: false })
+    h().syncBegin()
+    expect(h().backup).toBe(true)
+  })
+
+  it('restores only changes of rides it has and deletions of rides it doesn’t (for a backup only)', () => {
+    const r = restoreHistory({ rides: [ride('a')], changed: { a: T0, gone: T0, 'bad id!': T0 }, deleted: { a: T0, x: T0, y: 'soon' }, backup: true })
     expect(r.changed).toEqual({ a: T0 })
     expect(r.deleted).toEqual({ x: T0 })
+    expect(r.backup).toBe(true)
+    expect(restoreHistory({ rides: [], deleted: { x: T0 } })).toMatchObject({ deleted: {}, backup: false })
   })
 })

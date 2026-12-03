@@ -5,8 +5,7 @@
 // the dock, which the apps can't reach yet (native push): it shows while the app is open (useRideAlerts).
 import { useEffect, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { MESSAGES } from '../../i18n'
-import { useLang } from '../../i18n/useT'
+import { useT } from '../../i18n/useT'
 import { scheduleTimerAlerts } from '../../native/notifications'
 import { upcomingTimerAlerts } from '../../ride/rideProgress'
 import { useRideStore, rideActive } from '../../ride/rideStore'
@@ -20,14 +19,14 @@ export function useNativeRideAlerts(plan: RidePlan): void {
   const allowed = useNotificationAccess() === 'granted'
   // Turned on mid-ride: the alerts are scheduled again, on time this time.
   const exactAlarms = useExactAlarmAccess()
-  const lang = useLang()
+  // The rider's language (scheduled again when it changes, or arrives: useT shows English while it loads).
+  const t = useT()
   const { includedMinutes } = plan
   // Cancelled only when a ride ends here, never because the app starts without one: once its last link is opened
   // a plan is no longer saved, but the BCycle ride (and its alerts) carries on if the app is restarted meanwhile.
   const scheduled = useRef(false)
   useEffect(() => {
     if (!isNativeApp()) return
-    const t = MESSAGES[lang]
     if (active && allowed) {
       scheduleTimerAlerts(upcomingTimerAlerts(startedAt, includedMinutes, Date.now(), t), t.notifyChannel, exactAlarms)
       scheduled.current = true
@@ -35,5 +34,5 @@ export function useNativeRideAlerts(plan: RidePlan): void {
       scheduleTimerAlerts([], t.notifyChannel, exactAlarms)
       scheduled.current = false
     }
-  }, [active, allowed, exactAlarms, startedAt, includedMinutes, lang])
+  }, [active, allowed, exactAlarms, startedAt, includedMinutes, t])
 }

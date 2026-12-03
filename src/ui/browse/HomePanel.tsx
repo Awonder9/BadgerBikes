@@ -10,8 +10,6 @@ import { haversine } from '../../lib/geo'
 import { canRent, canReturn, classifyStation } from '../../lib/stationState'
 import { useLocationStore, waitForFix } from '../../location/locationStore'
 import { useMapApiGetter } from '../../map/mapApiContext'
-import { useRideStore } from '../../ride/rideStore'
-import { useTripStore } from '../../ride/tripStore'
 import { estimateBetween } from '../../routing/estimates'
 import { useAppStore } from '../../store/appStore'
 import type { Place, Station } from '../../types'
@@ -19,7 +17,7 @@ import { locationProblemText } from '../platform'
 import { AvailabilityCount } from '../primitives/Availability'
 import { Button, TextButton } from '../primitives/Button'
 import { Icon } from '../primitives/Icon'
-import { planRide, rideTo } from '../ride/rideActions'
+import { justRide, planRide, rideTo } from '../ride/rideActions'
 import { useDefaultMinutes } from '../ride/useDefaultMinutes'
 import { RidesEntry } from '../rides/RidesEntry'
 import { FreshnessButton } from './Freshness'
@@ -151,12 +149,6 @@ export function BrowsePanel() {
     if (p.stationId) useAppStore.getState().selectStation(p.stationId)
     else rideTo(p)
   }
-  const justRide = () => {
-    // A ride with no destination isn't one of a multi-stop trip's legs.
-    useTripStore.getState().clear()
-    useRideStore.getState().startLoop({ minutes, roundTrip: true })
-    planRide()
-  }
   if (closed)
     return (
       <div className="space-y-3 px-4 pb-4">
@@ -180,7 +172,7 @@ export function BrowsePanel() {
         <Button size="nav" icon="bike" onClick={planRide}>
           {t.planARide}
         </Button>
-        <Button size="nav" variant="tonal" icon="loop" onClick={justRide}>
+        <Button size="nav" variant="tonal" icon="loop" onClick={() => justRide(minutes)}>
           {t.justRide.title}
         </Button>
       </div>

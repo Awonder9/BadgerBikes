@@ -49,10 +49,12 @@ export function PinCard() {
             {t.rideHere}
           </Button>
         )}
-        <Button size="lg" variant="tonal" onClick={() => startRideFrom(asPlace)}>
+        {/* Not mid-ride: a new start would clear the ride's timer and alerts (said below). */}
+        <Button size="lg" variant="tonal" disabled={riding} onClick={() => startRideFrom(asPlace)}>
           {t.startFromHere}
         </Button>
       </div>
+      {riding && <p className="text-sm text-muted">{t.planLockedMidRide}</p>}
       {systemId && (
         <div className="flex gap-2">
           {(['home', 'work', 'star'] as const).map((icon) => {

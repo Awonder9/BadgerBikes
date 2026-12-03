@@ -79,15 +79,21 @@
       </section>
 
       <section>
-        <h2>What reaches the app’s server</h2>
+        <h2>What leaves your device</h2>
         <ul>
+          <li>
+            <strong>Your city:</strong> on a first visit the app’s server picks the nearest BCycle city from the
+            approximate, city-level location of your internet connection, which Cloudflare provides. It isn’t stored.
+          </li>
           <li>
             <strong>Planning a ride:</strong> the start and end of each route you ask for go to public routing servers
             (OpenStreetMap-based) through the app’s server. Your position is sent only when you plan from it.
           </li>
           <li>
-            <strong>Place search:</strong> what you type goes to the Photon search service, with your approximate area
-            (rounded to about 1 km) to rank nearby places first.
+            <strong>Place search:</strong> what you type goes from your browser to the Photon search service (run by
+            komoot), with your approximate area (rounded to about 1 km) to rank nearby places first; if Photon can’t be
+            reached, it goes through the app’s server instead. A spot you pick on the map is named the same way, through
+            the app’s server; your saved places and your own position are never looked up.
           </li>
           <li>
             <strong>Ride alerts</strong> (if you turn them on): during a ride, the server keeps that ride’s timer, end
@@ -113,9 +119,10 @@
             nothing else (no contacts, files or calendar), and Google never receives your rides.
           </li>
           <li>
-            <strong>Stored on the app’s server:</strong> your rides as recorded (start and end docks, times, distance,
-            the route as planned, places a scenic ride passed), markers of rides you deleted (so your other devices
-            delete them too), and when each signed-in device signed in and was last used. Your account is filed under a
+            <strong>Stored on the app’s server:</strong> your rides as recorded (start and end docks, where you were
+            going, times, distance, the route as planned and the kinds of paths it took, places a scenic ride passed),
+            markers of rides you deleted while signed in (so your other devices delete them too), and when each
+            signed-in device signed in and was last used. Your account is filed under a
             one-way code made from your Google ID; your email address and Google ID themselves are not stored there.
             Your email is kept only on your device, to show which account you are signed in to.
           </li>
@@ -125,7 +132,8 @@
           <li>
             <strong>Deleting:</strong> <em>Delete my backup</em> in Your rides deletes your account and every ride in
             the backup at once, and signs out all your devices. The rides on the device you’re holding stay unless you
-            delete them too. You can also remove the app’s access at
+            delete them too. Rides you delete while signed out leave that device only; the backup keeps them. You can
+            also remove the app’s access at
             <a href="https://myaccount.google.com/connections" rel="noopener">your Google account’s connections page</a>.
           </li>
           <li>

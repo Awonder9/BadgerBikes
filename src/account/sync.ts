@@ -76,6 +76,8 @@ async function run(deps: SyncDeps): Promise<boolean> {
  * Returns the function that stops it.
  */
 export function startSync(deps: SyncDeps = realDeps): () => void {
+  // Signed in: deletions on this device are remembered for the backup from now on.
+  useHistoryStore.getState().syncBegin()
   let timer: ReturnType<typeof setTimeout> | null = null
   let retryMs: number = ACCOUNT.retryMs
   let stopped = false
